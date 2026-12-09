@@ -45,4 +45,12 @@
     <string name="royal_shop_title">Royal Shop</string>
     <string name="royal_shop_subtitle">Spend coins on Dice, Boards, Pawns &amp; Avatars</string>
     <string name="cd_royal_shop">Open Royal Shop</string>
+    <string name="privacy_policy_title">Privacy Policy</string>
+    <string name="delete_account_short">Delete Data</string>
+    <string name="reset_data_short">Reset Data</string>
+    <string name="delete_account_title">Delete Account &amp; Data?</string>
+    <string name="delete_account_message">This will permanently remove your cloud profile, match history, leaderboard entry, and local progress. This action cannot be undone.</string>
+    <string name="reset_data_title">Reset Local Progress?</string>
+    <string name="reset_data_message">This will clear your local coins, unlocked shop items, and game stats on this device.</string>
+    <string name="privacy_policy_body">Ludo Royal respects your privacy.\n\n1. Local &amp; Cloud Data: In Guest Mode, your profile, virtual coins, shop skins, and stats stay only on your device. If you sign in with Google, your display name, avatar, virtual coins, match history, and leaderboard rank are synced via Firebase.\n\n2. Ads: Ludo Royal uses Google AdMob to display optional rewarded ads. AdMob may use the Android Advertising ID to serve and measure ads.\n\n3. Virtual Coins: All coins and shop items are purely virtual for entertainment and have no real-money value.\n\n4. Delete Data: You can delete your account and all data anytime from Settings &gt; Delete Data, or email nitinsingh2496@gmail.com.</string>
 </resources>

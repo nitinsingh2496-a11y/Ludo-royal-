@@ -10,8 +10,11 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -19,7 +22,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -116,20 +121,7 @@ private fun LudoRoyalRoot() {
         )
     }
 
-    // Automatically show rewarded test ad after every Level Up
-    LaunchedEffect(levelUpEvent) {
-        val reachedLevel = levelUpEvent ?: return@LaunchedEffect
-        appViewModel.consumeLevelUpEvent()
-        RewardedAdManager.showRewardedAd(
-            context = context,
-            onRewardEarned = {
-                appViewModel.awardAdBonusCoins(
-                    coins = 250,
-                    sourceLabel = "Level $reachedLevel Bonus"
-                )
-            }
-        )
-    }
+    // Level Up Bonus is presented as an opt-in dialog below (AdMob Rewarded Ads require user opt-in)
 
     val triggerGoogleSignIn: () -> Unit = {
         if (!authState.isSigningIn) {
@@ -210,12 +202,8 @@ private fun LudoRoyalRoot() {
                         onToggleSound = { appViewModel.toggleSoundQuick() },
                         onExitToHome = { appViewModel.returnToHome() },
                         onMatchWinShowAd = {
-                            RewardedAdManager.showRewardedAd(
-                                context = context,
-                                onRewardEarned = {
-                                    appViewModel.awardAdBonusCoins(250, "Victory Ad Bonus")
-                                }
-                            )
+                            // Preload so the opt-in Victory Coin Boost button shows instantly
+                            RewardedAdManager.preloadAd(context)
                         },
                         onWatchAdBonusCoins = { showRewardedAdForCoins(500, "Victory Coin Boost") }
                     )
@@ -254,12 +242,8 @@ private fun LudoRoyalRoot() {
                         onToggleSound = { appViewModel.toggleSoundQuick() },
                         onExitToHome = { appViewModel.returnToHome() },
                         onMatchWinShowAd = {
-                            RewardedAdManager.showRewardedAd(
-                                context = context,
-                                onRewardEarned = {
-                                    appViewModel.awardAdBonusCoins(250, "Victory Ad Bonus")
-                                }
-                            )
+                            // Preload so the opt-in Victory Coin Boost button shows instantly
+                            RewardedAdManager.preloadAd(context)
                         },
                         onWatchAdBonusCoins = { showRewardedAdForCoins(500, "Victory Coin Boost") }
                     )
@@ -312,6 +296,17 @@ private fun LudoRoyalRoot() {
                     scope = scope,
                     onSignOutComplete = { appViewModel.onSignedOutSuccess() }
                 )
+            },
+            onDeleteAccountData = {
+                appViewModel.deleteAccountAndData(
+                    onAfterCloudDeleteSignOut = {
+                        signOutRoyalAccount(
+                            credentialManager = credentialManagerProvider.value,
+                            scope = scope,
+                            onSignOutComplete = {}
+                        )
+                    }
+                )
             }
         )
     }
@@ -337,6 +332,35 @@ private fun LudoRoyalRoot() {
             onSelectPawn = { appViewModel.buyOrEquipPawnStyle(it) },
             onSelectAvatar = { appViewModel.buyOrEquipAvatar(it) },
             onWatchAdForCoins = { showRewardedAdForCoins(500, "Shop Coins Ad") }
+        )
+    }
+
+    levelUpEvent?.let { reachedLevel ->
+        AlertDialog(
+            onDismissRequest = { appViewModel.consumeLevelUpEvent() },
+            title = { Text("Level $reachedLevel Reached!") },
+            text = {
+                Text("Congratulations! Watch a short ad to claim +250 Bonus Coins for leveling up.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        appViewModel.consumeLevelUpEvent()
+                        showRewardedAdForCoins(250, "Level $reachedLevel Bonus")
+                    },
+                    modifier = Modifier.testTag("level_up_watch_ad_button")
+                ) {
+                    Text("Watch Ad (+250)")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { appViewModel.consumeLevelUpEvent() },
+                    modifier = Modifier.testTag("level_up_skip_button")
+                ) {
+                    Text("Skip")
+                }
+            }
         )
     }
 }

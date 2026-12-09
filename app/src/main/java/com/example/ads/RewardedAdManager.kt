@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.util.Log
+import com.example.BuildConfig
 import com.google.ads.mediation.admob.AdMobAdapter
 import com.google.android.gms.ads.AdError
 import com.google.android.gms.ads.AdRequest
@@ -16,8 +17,6 @@ import com.google.android.gms.ads.FullScreenContentCallback
 import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.ads.RequestConfiguration
-import com.google.android.gms.ads.interstitial.InterstitialAd
-import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 import com.google.android.gms.ads.rewarded.RewardedAd
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,20 +27,20 @@ import java.security.MessageDigest
 import java.util.Locale
 
 /**
- * Manages loading and displaying Google AdMob Test Ads.
- * Primary ad unit: ca-app-pub-3940256099942544/5224354917 (Google official Rewarded test unit).
- * Automatically registers emulator + device MD5 test IDs, retries with Non-Personalized Ads (npa=1),
- * and falls back to Google's official Test Interstitial unit if Rewarded video has No Fill on a cloud emulator.
+ * Manages loading and displaying Google AdMob Rewarded Ads for Ludo Royal.
+ * - Release builds use the production Rewarded Ad Unit ID (ca-app-pub-7110078599765849/4007589698).
+ * - Debug builds automatically use Google's official test Rewarded Ad Unit ID and test device IDs
+ *   to protect the publisher's AdMob account from invalid-traffic policy violations during testing.
  */
 object RewardedAdManager {
 
     private const val TAG = "RewardedAdManager"
 
-    // Official Google AdMob Test Rewarded Ad Unit ID requested by user
-    const val REWARDED_AD_UNIT_ID = "ca-app-pub-3940256099942544/5224354917"
+    private const val PROD_REWARDED_AD_UNIT_ID = "ca-app-pub-7110078599765849/4007589698"
+    private const val DEBUG_TEST_REWARDED_AD_UNIT_ID = "ca-app-pub-3940256099942544/5224354917"
 
-    // Official Google AdMob Test Interstitial Ad Unit ID (lightweight fallback when video has No Fill)
-    private const val FALLBACK_INTERSTITIAL_TEST_UNIT_ID = "ca-app-pub-3940256099942544/1033173712"
+    val REWARDED_AD_UNIT_ID: String
+        get() = if (BuildConfig.DEBUG) DEBUG_TEST_REWARDED_AD_UNIT_ID else PROD_REWARDED_AD_UNIT_ID
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -51,7 +50,6 @@ object RewardedAdManager {
 
     private var lastActivityRef: WeakReference<Activity>? = null
     private var rewardedAd: RewardedAd? = null
-    private var fallbackInterstitialAd: InterstitialAd? = null
     private var isShowingAd = false
     private var isPreloading = false
     private var preloadRetryCount = 0
@@ -75,7 +73,7 @@ object RewardedAdManager {
     }
 
     @SuppressLint("HardwareIds")
-    private fun computeDeviceTestIds(context: Context): List<String> {
+    private fun computeDebugTestDeviceIds(context: Context): List<String> {
         val ids = mutableListOf(AdRequest.DEVICE_ID_EMULATOR)
         runCatching {
             val androidId = Settings.Secure.getString(
@@ -113,17 +111,19 @@ object RewardedAdManager {
 
             isInitializing = true
             try {
-                val testIds = computeDeviceTestIds(appContext)
-                val requestConfig = RequestConfiguration.Builder()
-                    .setTestDeviceIds(testIds)
-                    .build()
-                MobileAds.setRequestConfiguration(requestConfig)
+                if (BuildConfig.DEBUG) {
+                    val testIds = computeDebugTestDeviceIds(appContext)
+                    val requestConfig = RequestConfiguration.Builder()
+                        .setTestDeviceIds(testIds)
+                        .build()
+                    MobileAds.setRequestConfiguration(requestConfig)
+                }
 
                 MobileAds.initialize(appContext) { initStatus ->
                     mainHandler.post {
                         isInitialized = true
                         isInitializing = false
-                        Log.d(TAG, "MobileAds initialized (testIds=$testIds): ${initStatus.adapterStatusMap.keys}")
+                        Log.d(TAG, "MobileAds initialized (debug=${BuildConfig.DEBUG}): ${initStatus.adapterStatusMap.keys}")
                         val callbacks = pendingInitCallbacks.toList()
                         pendingInitCallbacks.clear()
                         callbacks.forEach { it() }
@@ -142,30 +142,24 @@ object RewardedAdManager {
     fun preloadAd(context: Context) {
         val appContext = context.applicationContext
         ensureInitialized(appContext) {
-            if (rewardedAd != null || fallbackInterstitialAd != null || isPreloading) return@ensureInitialized
+            if (rewardedAd != null || isPreloading) return@ensureInitialized
             val loadContext = context.findActivity()?.takeIf { !it.isFinishing && !it.isDestroyed }
                 ?: lastActivityRef?.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
                 ?: appContext
 
             isPreloading = true
-            loadWithWaterfall(
+            loadRewardedAd(
                 loadContext = loadContext,
-                onRewardedLoaded = { ad ->
+                onLoaded = { ad ->
                     rewardedAd = ad
                     preloadRetryCount = 0
                     isPreloading = false
                     _isAdReady.value = true
                 },
-                onInterstitialLoaded = { ad ->
-                    fallbackInterstitialAd = ad
-                    preloadRetryCount = 0
-                    isPreloading = false
-                    _isAdReady.value = true
-                },
-                onAllFailed = { loadError ->
+                onFailed = { loadError ->
                     isPreloading = false
                     _isAdReady.value = false
-                    Log.w(TAG, "Preload waterfall failed (code=${loadError.code}): ${loadError.message}")
+                    Log.w(TAG, "Preload rewarded ad failed (code=${loadError.code}): ${loadError.message}")
                     if (preloadRetryCount < 2) {
                         preloadRetryCount++
                         val retryDelayMs = preloadRetryCount * 5_000L
@@ -206,19 +200,6 @@ object RewardedAdManager {
                 return@post
             }
 
-            val readyInterstitial = fallbackInterstitialAd
-            if (readyInterstitial != null) {
-                presentFallbackInterstitial(
-                    activity = activity,
-                    appContext = appContext,
-                    ad = readyInterstitial,
-                    onRewardEarned = onRewardEarned,
-                    onAdClosed = onAdClosed,
-                    onAdFailed = onAdFailed
-                )
-                return@post
-            }
-
             // Load on demand once MobileAds is initialized (with 12s safety timeout)
             _isLoadingAd.value = true
             var completed = false
@@ -239,12 +220,12 @@ object RewardedAdManager {
                     _isLoadingAd.value = false
                     return@ensureInitialized
                 }
-                loadWithWaterfall(
+                loadRewardedAd(
                     loadContext = activity,
-                    onRewardedLoaded = { ad ->
+                    onLoaded = { ad ->
                         if (completed) {
                             rewardedAd = ad
-                            return@loadWithWaterfall
+                            return@loadRewardedAd
                         }
                         completed = true
                         mainHandler.removeCallbacks(timeoutRunnable)
@@ -264,43 +245,20 @@ object RewardedAdManager {
                             rewardedAd = ad
                         }
                     },
-                    onInterstitialLoaded = { ad ->
-                        if (completed) {
-                            fallbackInterstitialAd = ad
-                            return@loadWithWaterfall
-                        }
-                        completed = true
-                        mainHandler.removeCallbacks(timeoutRunnable)
-                        preloadRetryCount = 0
-                        _isLoadingAd.value = false
-                        _isAdReady.value = true
-                        if (!activity.isFinishing && !activity.isDestroyed && !isShowingAd) {
-                            presentFallbackInterstitial(
-                                activity = activity,
-                                appContext = appContext,
-                                ad = ad,
-                                onRewardEarned = onRewardEarned,
-                                onAdClosed = onAdClosed,
-                                onAdFailed = onAdFailed
-                            )
-                        } else {
-                            fallbackInterstitialAd = ad
-                        }
-                    },
-                    onAllFailed = { loadError ->
-                        if (completed) return@loadWithWaterfall
+                    onFailed = { loadError ->
+                        if (completed) return@loadRewardedAd
                         completed = true
                         mainHandler.removeCallbacks(timeoutRunnable)
                         _isLoadingAd.value = false
                         _isAdReady.value = false
-                        Log.w(TAG, "On-demand ad waterfall failed (code=${loadError.code}): ${loadError.message}")
+                        Log.w(TAG, "On-demand rewarded ad failed (code=${loadError.code}): ${loadError.message}")
                         val reason = when (loadError.code) {
                             AdRequest.ERROR_CODE_NETWORK_ERROR ->
-                                "Network error loading AdMob test ad (code 2). Check internet connection."
+                                "No internet connection. Please check your network and try again."
                             AdRequest.ERROR_CODE_NO_FILL ->
-                                "Google AdMob returned No Fill (code 3) on this cloud emulator network. Test ads will display normally on a real Android phone."
+                                "No ad available right now. Please try again in a moment."
                             else ->
-                                "Could not load test ad (code ${loadError.code}): ${loadError.message}"
+                                "Unable to load ad right now. Please try again shortly."
                         }
                         onAdFailed(reason)
                     }
@@ -310,16 +268,13 @@ object RewardedAdManager {
     }
 
     /**
-     * 3-step real Google Mobile Ads loading chain:
-     * 1) User's requested Rewarded Test Ad Unit (standard request)
-     * 2) User's requested Rewarded Test Ad Unit (Non-Personalized Ads npa=1)
-     * 3) Official Google Test Interstitial Ad Unit (npa=1) if Rewarded video is unfilled on emulator
+     * Loads a Google AdMob Rewarded Ad, retrying once with Non-Personalized Ads (npa=1)
+     * if the standard request fails to fill.
      */
-    private fun loadWithWaterfall(
+    private fun loadRewardedAd(
         loadContext: Context,
-        onRewardedLoaded: (RewardedAd) -> Unit,
-        onInterstitialLoaded: (InterstitialAd) -> Unit,
-        onAllFailed: (LoadAdError) -> Unit
+        onLoaded: (RewardedAd) -> Unit,
+        onFailed: (LoadAdError) -> Unit
     ) {
         RewardedAd.load(
             loadContext,
@@ -327,39 +282,24 @@ object RewardedAdManager {
             buildAdRequest(nonPersonalized = false),
             object : RewardedAdLoadCallback() {
                 override fun onAdLoaded(ad: RewardedAd) {
-                    Log.d(TAG, "Loaded primary Rewarded test ad.")
-                    onRewardedLoaded(ad)
+                    Log.d(TAG, "Loaded Rewarded ad.")
+                    onLoaded(ad)
                 }
 
                 override fun onAdFailedToLoad(firstError: LoadAdError) {
-                    Log.w(TAG, "Primary rewarded load failed (code=${firstError.code}), trying NPA...")
+                    Log.w(TAG, "Standard rewarded load failed (code=${firstError.code}), trying NPA...")
                     RewardedAd.load(
                         loadContext,
                         REWARDED_AD_UNIT_ID,
                         buildAdRequest(nonPersonalized = true),
                         object : RewardedAdLoadCallback() {
                             override fun onAdLoaded(ad: RewardedAd) {
-                                Log.d(TAG, "Loaded NPA Rewarded test ad.")
-                                onRewardedLoaded(ad)
+                                Log.d(TAG, "Loaded NPA Rewarded ad.")
+                                onLoaded(ad)
                             }
 
                             override fun onAdFailedToLoad(npaError: LoadAdError) {
-                                Log.w(TAG, "NPA rewarded load failed (code=${npaError.code}), trying Interstitial test ad...")
-                                InterstitialAd.load(
-                                    loadContext,
-                                    FALLBACK_INTERSTITIAL_TEST_UNIT_ID,
-                                    buildAdRequest(nonPersonalized = true),
-                                    object : InterstitialAdLoadCallback() {
-                                        override fun onAdLoaded(ad: InterstitialAd) {
-                                            Log.d(TAG, "Loaded fallback Interstitial test ad.")
-                                            onInterstitialLoaded(ad)
-                                        }
-
-                                        override fun onAdFailedToLoad(interstitialError: LoadAdError) {
-                                            onAllFailed(interstitialError)
-                                        }
-                                    }
-                                )
+                                onFailed(npaError)
                             }
                         }
                     )
@@ -378,7 +318,7 @@ object RewardedAdManager {
     ) {
         isShowingAd = true
         rewardedAd = null
-        _isAdReady.value = fallbackInterstitialAd != null
+        _isAdReady.value = false
 
         ad.fullScreenContentCallback = object : FullScreenContentCallback() {
             override fun onAdDismissedFullScreenContent() {
@@ -390,7 +330,7 @@ object RewardedAdManager {
             override fun onAdFailedToShowFullScreenContent(adError: AdError) {
                 isShowingAd = false
                 Log.w(TAG, "Rewarded ad failed to show (code=${adError.code}): ${adError.message}")
-                onAdFailed("Could not show ad (code ${adError.code}): ${adError.message}")
+                onAdFailed("Could not show ad right now. Please try again.")
                 preloadAd(appContext)
             }
         }
@@ -398,37 +338,6 @@ object RewardedAdManager {
         ad.show(activity) {
             onRewardEarned()
         }
-    }
-
-    private fun presentFallbackInterstitial(
-        activity: Activity,
-        appContext: Context,
-        ad: InterstitialAd,
-        onRewardEarned: () -> Unit,
-        onAdClosed: () -> Unit,
-        onAdFailed: (String) -> Unit
-    ) {
-        isShowingAd = true
-        fallbackInterstitialAd = null
-        _isAdReady.value = rewardedAd != null
-
-        ad.fullScreenContentCallback = object : FullScreenContentCallback() {
-            override fun onAdDismissedFullScreenContent() {
-                isShowingAd = false
-                onRewardEarned()
-                onAdClosed()
-                preloadAd(appContext)
-            }
-
-            override fun onAdFailedToShowFullScreenContent(adError: AdError) {
-                isShowingAd = false
-                Log.w(TAG, "Interstitial ad failed to show (code=${adError.code}): ${adError.message}")
-                onAdFailed("Could not show ad (code ${adError.code}): ${adError.message}")
-                preloadAd(appContext)
-            }
-        }
-
-        ad.show(activity)
     }
 
     private tailrec fun Context.findActivity(): Activity? = when (this) {

@@ -26,8 +26,11 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,11 +38,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -87,7 +92,8 @@ fun SettingsProfileModal(
     onDismiss: () -> Unit,
     onSave: (name: String, avatar: String, preferredColor: PlayerColor, sound: Boolean, haptics: Boolean) -> Unit,
     onSignInWithGoogle: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onDeleteAccountData: () -> Unit
 ) {
     val avatars = remember { listOf("👑", "🦁", "🐯", "🐉", "🦊", "🦄", "🤖", "🧙", "⚔️", "💎") }
     var name by remember(profile.name) { mutableStateOf(profile.name) }
@@ -95,6 +101,8 @@ fun SettingsProfileModal(
     var preferredColor by remember(profile.preferredColor) { mutableStateOf(profile.preferredColor) }
     var soundEnabled by remember(profile.soundEnabled) { mutableStateOf(profile.soundEnabled) }
     var hapticsEnabled by remember(profile.hapticsEnabled) { mutableStateOf(profile.hapticsEnabled) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
+    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -476,8 +484,131 @@ fun SettingsProfileModal(
                         }
                     }
                 }
+                // Play Store Required: Privacy Policy & Data / Account Deletion
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { showPrivacyDialog = true },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("settings_privacy_policy_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PrivacyTip,
+                            contentDescription = null,
+                            tint = GoldBright,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.privacy_policy_title),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextWhite,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = { showDeleteConfirmDialog = true },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("settings_delete_data_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteForever,
+                            contentDescription = null,
+                            tint = LudoRedLight,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (authState.isSignedIn) stringResource(R.string.delete_account_short)
+                            else stringResource(R.string.reset_data_short),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = LudoRedLight,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
+    }
+
+    if (showPrivacyDialog) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyDialog = false },
+            containerColor = RoyalBgCenter,
+            title = {
+                Text(
+                    text = stringResource(R.string.privacy_policy_title),
+                    color = GoldBright,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.privacy_policy_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextWhite
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPrivacyDialog = false }) {
+                    Text("Close", color = GoldBright, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+
+    if (showDeleteConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmDialog = false },
+            containerColor = RoyalBgCenter,
+            title = {
+                Text(
+                    text = if (authState.isSignedIn) stringResource(R.string.delete_account_title)
+                    else stringResource(R.string.reset_data_title),
+                    color = LudoRedLight,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            },
+            text = {
+                Text(
+                    text = if (authState.isSignedIn) stringResource(R.string.delete_account_message)
+                    else stringResource(R.string.reset_data_message),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextWhite
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirmDialog = false
+                        onDeleteAccountData()
+                    }
+                ) {
+                    Text("Delete", color = LudoRedLight, fontWeight = FontWeight.ExtraBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirmDialog = false }) {
+                    Text("Cancel", color = GoldBright, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
     }
 }
 

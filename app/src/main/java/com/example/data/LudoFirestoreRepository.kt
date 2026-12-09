@@ -531,4 +531,36 @@ class LudoFirestoreRepository(
             ).await()
         }
     }
+
+    /**
+     * Deletes all cloud data belonging to the signed-in user (match history, profile, and leaderboard entry)
+     * in accordance with Google Play's Account & Data Deletion policy.
+     */
+    suspend fun deleteAllUserData(): Result<Unit> {
+        var docPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}"
+        return try {
+            val uid = requireUserId()
+            val userRef = db.collection("users").document(uid)
+            docPath = userRef.path
+
+            // Delete match history subcollection documents
+            val historyDocs = userRef.collection("match_history").get().await()
+            for (doc in historyDocs.documents) {
+                doc.reference.delete().await()
+            }
+
+            // Delete leaderboard entry if present
+            val lbRef = db.collection("leaderboard").document(uid)
+            runCatching { lbRef.delete().await() }
+
+            // Delete main user profile document
+            userRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
 }

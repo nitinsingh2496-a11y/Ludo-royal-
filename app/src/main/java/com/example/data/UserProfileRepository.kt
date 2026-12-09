@@ -235,4 +235,10 @@ class UserProfileRepository(private val context: Context) {
             prefs[Keys.AVATAR] = emoji
         }
     }
+
+    suspend fun clearAllLocalData() {
+        context.userProfileDataStore.edit { prefs ->
+            prefs.clear()
+        }
+    }
 }

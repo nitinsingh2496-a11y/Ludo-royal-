@@ -576,6 +576,30 @@ class AppViewModel(
         }
     }
 
+    fun deleteAccountAndData(onAfterCloudDeleteSignOut: () -> Unit) {
+        viewModelScope.launch {
+            val wasSignedIn = auth?.currentUser != null
+            if (wasSignedIn) {
+                firestoreRepository.deleteAllUserData()
+                runCatching { auth?.currentUser?.delete() }
+            }
+            localRepository.clearAllLocalData()
+            if (wasSignedIn) {
+                onAfterCloudDeleteSignOut()
+            }
+            _overlay.update {
+                it.copy(
+                    showSettings = false,
+                    snackbarMessage = if (wasSignedIn) {
+                        "Your account & cloud data have been deleted."
+                    } else {
+                        "Local game progress has been reset."
+                    }
+                )
+            }
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
         soundManager.release()
