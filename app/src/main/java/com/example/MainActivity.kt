@@ -37,6 +37,7 @@ import com.example.game.ScreenDestination
 import com.example.ui.components.DailySpinModal
 import com.example.ui.components.GameSetupModal
 import com.example.ui.components.LeaderboardModal
+import com.example.ui.components.RoyalShopModal
 import com.example.ui.components.SettingsProfileModal
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LudoGameScreen
@@ -99,6 +100,7 @@ private fun LudoRoyalRoot() {
     val matchHistoryState by appViewModel.matchHistoryState.collectAsStateWithLifecycle()
     val screen by appViewModel.screen.collectAsStateWithLifecycle()
     val overlay by appViewModel.overlay.collectAsStateWithLifecycle()
+    val shopInventory by appViewModel.shopInventory.collectAsStateWithLifecycle()
     val levelUpEvent by appViewModel.levelUpEvent.collectAsStateWithLifecycle()
     val isAdLoading by RewardedAdManager.isLoadingAd.collectAsStateWithLifecycle()
 
@@ -170,6 +172,7 @@ private fun LudoRoyalRoot() {
                     onOpenDailySpin = { appViewModel.openDailySpin() },
                     onOpenSettings = { appViewModel.openSettings() },
                     onOpenLeaderboard = { appViewModel.openLeaderboard() },
+                    onOpenShop = { appViewModel.openShop() },
                     onSignInWithGoogle = triggerGoogleSignIn,
                     onWatchAdForCoins = { showRewardedAdForCoins(500, "Free Coins Ad") }
                 )
@@ -203,6 +206,7 @@ private fun LudoRoyalRoot() {
                         viewModel = ludoVm,
                         soundEnabled = profile.soundEnabled,
                         isAdLoading = isAdLoading,
+                        shopInventory = shopInventory,
                         onToggleSound = { appViewModel.toggleSoundQuick() },
                         onExitToHome = { appViewModel.returnToHome() },
                         onMatchWinShowAd = {
@@ -246,6 +250,7 @@ private fun LudoRoyalRoot() {
                         viewModel = saanpVm,
                         soundEnabled = profile.soundEnabled,
                         isAdLoading = isAdLoading,
+                        shopInventory = shopInventory,
                         onToggleSound = { appViewModel.toggleSoundQuick() },
                         onExitToHome = { appViewModel.returnToHome() },
                         onMatchWinShowAd = {
@@ -318,6 +323,20 @@ private fun LudoRoyalRoot() {
             historyState = matchHistoryState,
             onSignInWithGoogle = triggerGoogleSignIn,
             onDismiss = { appViewModel.dismissLeaderboard() }
+        )
+    }
+
+    if (overlay.showShop) {
+        RoyalShopModal(
+            profile = profile,
+            inventory = shopInventory,
+            isAdLoading = isAdLoading,
+            onDismiss = { appViewModel.dismissShop() },
+            onSelectDice = { appViewModel.buyOrEquipDiceSkin(it) },
+            onSelectBoard = { appViewModel.buyOrEquipBoardTheme(it) },
+            onSelectPawn = { appViewModel.buyOrEquipPawnStyle(it) },
+            onSelectAvatar = { appViewModel.buyOrEquipAvatar(it) },
+            onWatchAdForCoins = { showRewardedAdForCoins(500, "Shop Coins Ad") }
         )
     }
 }

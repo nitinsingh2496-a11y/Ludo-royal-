@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.game.PlayerColor
 import kotlinx.coroutines.flow.Flow
@@ -73,6 +74,10 @@ class UserProfileRepository(private val context: Context) {
         val DAILY_SPINS_LEFT = intPreferencesKey("daily_spins_left")
         val LAST_SPIN_DAY = longPreferencesKey("last_spin_day")
         val LAST_CHEST_CLAIM_DAY = longPreferencesKey("last_chest_claim_day")
+        val OWNED_SHOP_IDS = stringSetPreferencesKey("owned_shop_ids")
+        val EQUIPPED_DICE_SKIN = stringPreferencesKey("equipped_dice_skin")
+        val EQUIPPED_BOARD_THEME = stringPreferencesKey("equipped_board_theme")
+        val EQUIPPED_PAWN_STYLE = stringPreferencesKey("equipped_pawn_style")
     }
 
     fun currentEpochDay(): Long = TimeUnit.MILLISECONDS.toDays(System.currentTimeMillis())
@@ -95,6 +100,16 @@ class UserProfileRepository(private val context: Context) {
             dailySpinsLeft = prefs[Keys.DAILY_SPINS_LEFT] ?: 3,
             lastSpinDay = prefs[Keys.LAST_SPIN_DAY] ?: 0L,
             lastChestClaimDay = prefs[Keys.LAST_CHEST_CLAIM_DAY] ?: 0L
+        )
+    }
+
+    val shopInventoryFlow: Flow<ShopInventory> = context.userProfileDataStore.data.map { prefs ->
+        val owned = (prefs[Keys.OWNED_SHOP_IDS] ?: emptySet()) + RoyalShopCatalog.defaultOwnedIds
+        ShopInventory(
+            ownedItemIds = owned,
+            equippedDiceSkin = DiceSkin.fromId(prefs[Keys.EQUIPPED_DICE_SKIN]),
+            equippedBoardTheme = BoardTheme.fromId(prefs[Keys.EQUIPPED_BOARD_THEME]),
+            equippedPawnStyle = PawnStyle.fromId(prefs[Keys.EQUIPPED_PAWN_STYLE])
         )
     }
 
@@ -187,6 +202,37 @@ class UserProfileRepository(private val context: Context) {
             prefs[Keys.COINS] = ((prefs[Keys.COINS] ?: 12_500) + coinsWon).coerceAtLeast(0)
             val xpGain = if (humanWon) 120 else 35
             prefs[Keys.XP] = (prefs[Keys.XP] ?: 2_400) + xpGain
+        }
+    }
+
+    suspend fun unlockShopItem(itemId: String) {
+        context.userProfileDataStore.edit { prefs ->
+            val current = (prefs[Keys.OWNED_SHOP_IDS] ?: emptySet()) + RoyalShopCatalog.defaultOwnedIds
+            prefs[Keys.OWNED_SHOP_IDS] = current + itemId
+        }
+    }
+
+    suspend fun equipDiceSkin(skin: DiceSkin) {
+        context.userProfileDataStore.edit { prefs ->
+            prefs[Keys.EQUIPPED_DICE_SKIN] = skin.id
+        }
+    }
+
+    suspend fun equipBoardTheme(theme: BoardTheme) {
+        context.userProfileDataStore.edit { prefs ->
+            prefs[Keys.EQUIPPED_BOARD_THEME] = theme.id
+        }
+    }
+
+    suspend fun equipPawnStyle(style: PawnStyle) {
+        context.userProfileDataStore.edit { prefs ->
+            prefs[Keys.EQUIPPED_PAWN_STYLE] = style.id
+        }
+    }
+
+    suspend fun equipAvatarEmoji(emoji: String) {
+        context.userProfileDataStore.edit { prefs ->
+            prefs[Keys.AVATAR] = emoji
         }
     }
 }

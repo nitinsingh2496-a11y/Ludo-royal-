@@ -56,6 +56,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.DiceSkin
+import com.example.data.PawnStyle
 import com.example.ui.theme.BoardIvory
 import com.example.ui.theme.GoldBand
 import com.example.ui.theme.GoldBorder
@@ -215,14 +217,16 @@ private fun BoxScope.FloatingBackgroundPawns() {
 fun LudoPawnCanvas(
     color: Color,
     modifier: Modifier = Modifier,
-    highlightRing: Boolean = false
+    highlightRing: Boolean = false,
+    pawnStyle: PawnStyle = PawnStyle.CLASSIC_PEG
 ) {
     Canvas(modifier = modifier) {
         drawLudoPawn(
             center = Offset(size.width / 2f, size.height * 0.56f),
             radius = minOf(size.width, size.height) * 0.42f,
             fillColor = color,
-            highlightRing = highlightRing
+            highlightRing = highlightRing,
+            pawnStyle = pawnStyle
         )
     }
 }
@@ -231,11 +235,13 @@ fun DrawScope.drawLudoPawn(
     center: Offset,
     radius: Float,
     fillColor: Color,
-    highlightRing: Boolean = false
+    highlightRing: Boolean = false,
+    pawnStyle: PawnStyle = PawnStyle.CLASSIC_PEG
 ) {
     val baseY = center.y + radius * 0.72f
     val headCenter = Offset(center.x, center.y - radius * 0.36f)
     val headRadius = radius * 0.54f
+    val outlineColor = if (pawnStyle == PawnStyle.GOLDEN_SHIELD) GoldBright else Color.White
 
     if (highlightRing) {
         drawCircle(
@@ -276,17 +282,31 @@ fun DrawScope.drawLudoPawn(
     drawPath(bodyPath, color = fillColor)
     drawPath(
         bodyPath,
-        color = Color.White,
-        style = Stroke(width = (radius * 0.12f).coerceAtLeast(1.8f), join = StrokeJoin.Round)
+        color = outlineColor,
+        style = Stroke(width = (radius * 0.13f).coerceAtLeast(1.8f), join = StrokeJoin.Round)
     )
+
+    // Golden collar & royal chest emblem for GOLDEN_SHIELD style
+    if (pawnStyle == PawnStyle.GOLDEN_SHIELD) {
+        drawOval(
+            color = GoldMid,
+            topLeft = Offset(center.x - radius * 0.44f, center.y - radius * 0.06f),
+            size = Size(radius * 0.88f, radius * 0.24f)
+        )
+        drawCircle(
+            color = GoldBright,
+            radius = radius * 0.17f,
+            center = Offset(center.x, center.y + radius * 0.36f)
+        )
+    }
 
     // Pawn Head Sphere
     drawCircle(color = fillColor, radius = headRadius, center = headCenter)
     drawCircle(
-        color = Color.White,
+        color = outlineColor,
         radius = headRadius,
         center = headCenter,
-        style = Stroke(width = (radius * 0.12f).coerceAtLeast(1.8f))
+        style = Stroke(width = (radius * 0.13f).coerceAtLeast(1.8f))
     )
 
     // Glossy Specular Highlight
@@ -295,6 +315,59 @@ fun DrawScope.drawLudoPawn(
         radius = headRadius * 0.34f,
         center = Offset(headCenter.x - headRadius * 0.28f, headCenter.y - headRadius * 0.28f)
     )
+
+    // Decorative Top Crests for Premium Pawn Styles
+    when (pawnStyle) {
+        PawnStyle.CROWNED_KING -> {
+            val crownBaseY = headCenter.y - headRadius * 0.62f
+            val cw = headRadius * 0.92f
+            val ch = headRadius * 0.68f
+            val crown = Path().apply {
+                moveTo(headCenter.x - cw * 0.55f, crownBaseY)
+                lineTo(headCenter.x - cw * 0.68f, crownBaseY - ch * 0.80f)
+                lineTo(headCenter.x - cw * 0.24f, crownBaseY - ch * 0.35f)
+                lineTo(headCenter.x, crownBaseY - ch)
+                lineTo(headCenter.x + cw * 0.24f, crownBaseY - ch * 0.35f)
+                lineTo(headCenter.x + cw * 0.68f, crownBaseY - ch * 0.80f)
+                lineTo(headCenter.x + cw * 0.55f, crownBaseY)
+                close()
+            }
+            drawPath(crown, color = GoldMid)
+            drawPath(
+                crown,
+                color = GoldBright,
+                style = Stroke(width = (radius * 0.08f).coerceAtLeast(1.2f), join = StrokeJoin.Round)
+            )
+            drawCircle(
+                color = LudoRed,
+                radius = (radius * 0.09f).coerceAtLeast(1.5f),
+                center = Offset(headCenter.x, crownBaseY - ch * 0.32f)
+            )
+        }
+        PawnStyle.DIAMOND_GEM -> {
+            val gemCenter = Offset(headCenter.x, headCenter.y)
+            val gr = headRadius * 0.62f
+            val gem = Path().apply {
+                moveTo(gemCenter.x, gemCenter.y - gr)
+                lineTo(gemCenter.x + gr * 0.78f, gemCenter.y)
+                lineTo(gemCenter.x, gemCenter.y + gr)
+                lineTo(gemCenter.x - gr * 0.78f, gemCenter.y)
+                close()
+            }
+            drawPath(gem, color = Color(0xFF67E8F9))
+            drawPath(
+                gem,
+                color = Color.White,
+                style = Stroke(width = (radius * 0.08f).coerceAtLeast(1.2f), join = StrokeJoin.Round)
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.85f),
+                radius = gr * 0.22f,
+                center = Offset(gemCenter.x - gr * 0.18f, gemCenter.y - gr * 0.22f)
+            )
+        }
+        PawnStyle.CLASSIC_PEG, PawnStyle.GOLDEN_SHIELD -> Unit
+    }
 }
 
 @Composable
@@ -464,7 +537,8 @@ fun Royal3DDice(
     canRoll: Boolean,
     accentColor: Color,
     onRoll: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    diceSkin: DiceSkin = DiceSkin.CLASSIC_IVORY
 ) {
     val shakeDeg = if (isRolling) {
         val infinite = rememberInfiniteTransition(label = "dice_shake_anim")
@@ -503,13 +577,11 @@ fun Royal3DDice(
             .shadow(if (canRoll) 14.dp else 6.dp, RoundedCornerShape(16.dp), ambientColor = accentColor, spotColor = accentColor)
             .clip(RoundedCornerShape(16.dp))
             .background(
-                Brush.linearGradient(
-                    colors = listOf(Color.White, BoardIvory, Color(0xFFE2E8F0))
-                )
+                Brush.linearGradient(colors = diceSkin.faceColors)
             )
             .border(
                 width = if (canRoll) 3.dp else 2.dp,
-                color = if (canRoll) GoldMid else accentColor.copy(alpha = 0.7f),
+                color = if (canRoll) diceSkin.borderColor else accentColor.copy(alpha = 0.7f),
                 shape = RoundedCornerShape(16.dp)
             )
             .testTag("royal_dice_button")
@@ -520,7 +592,7 @@ fun Royal3DDice(
             val w = size.width
             val h = size.height
             val r = w * 0.115f
-            val pipColor = if (value == 6) LudoRed else TextDark
+            val pipColor = if (value == 6) diceSkin.sixPipColor else diceSkin.pipColor
 
             val tl = Offset(w * 0.2f, h * 0.2f)
             val tr = Offset(w * 0.8f, h * 0.2f)

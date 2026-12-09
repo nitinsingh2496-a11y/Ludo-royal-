@@ -4,10 +4,15 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.auth.authStateFlow
+import com.example.data.BoardTheme
+import com.example.data.DiceSkin
 import com.example.data.LeaderboardEntry
 import com.example.data.LudoFirestoreRepository
 import com.example.data.MatchHistoryRecord
+import com.example.data.PawnStyle
 import com.example.data.PlayerProfile
+import com.example.data.RoyalAvatarItem
+import com.example.data.ShopInventory
 import com.example.data.SoundEffectsManager
 import com.example.data.UserProfileRepository
 import com.example.game.GameModeType
@@ -44,6 +49,7 @@ data class HomeOverlayState(
     val showDailySpin: Boolean = false,
     val showSettings: Boolean = false,
     val showLeaderboard: Boolean = false,
+    val showShop: Boolean = false,
     val snackbarMessage: String? = null
 )
 
@@ -169,6 +175,13 @@ class AppViewModel(
             initialValue = UiState.Loading
         )
 
+    val shopInventory: StateFlow<ShopInventory> = localRepository.shopInventoryFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+            initialValue = ShopInventory()
+        )
+
     private val _screen = MutableStateFlow<ScreenDestination>(ScreenDestination.Home)
     val screen: StateFlow<ScreenDestination> = _screen.asStateFlow()
 
@@ -250,6 +263,14 @@ class AppViewModel(
 
     fun dismissLeaderboard() {
         _overlay.update { it.copy(showLeaderboard = false) }
+    }
+
+    fun openShop() {
+        _overlay.update { it.copy(showShop = true) }
+    }
+
+    fun dismissShop() {
+        _overlay.update { it.copy(showShop = false) }
     }
 
     fun showSnackbar(message: String) {
@@ -440,6 +461,118 @@ class AppViewModel(
                     _levelUpEvent.value = nextLevel
                 }
             }
+        }
+    }
+
+    private suspend fun deductCoinsForShop(price: Int): Boolean {
+        if (price <= 0) return true
+        return if (auth?.currentUser != null) {
+            firestoreRepository.spendCoins(price, profile.value).getOrDefault(false)
+        } else {
+            localRepository.spendCoins(price)
+        }
+    }
+
+    fun buyOrEquipDiceSkin(skin: DiceSkin) {
+        viewModelScope.launch {
+            val owned = shopInventory.value.isOwned(skin.id, skin.priceCoins)
+            if (owned) {
+                localRepository.equipDiceSkin(skin)
+                soundManager.playPawnStep()
+                _overlay.update { it.copy(snackbarMessage = "🎲 ${skin.title} equipped!") }
+            } else {
+                if (deductCoinsForShop(skin.priceCoins)) {
+                    localRepository.unlockShopItem(skin.id)
+                    localRepository.equipDiceSkin(skin)
+                    soundManager.playVictory()
+                    _overlay.update { it.copy(snackbarMessage = "🎉 Unlocked & equipped ${skin.title}!") }
+                } else {
+                    _overlay.update {
+                        it.copy(snackbarMessage = "Not enough coins! Watch an Ad or Spin the Wheel to earn more.")
+                    }
+                }
+            }
+        }
+    }
+
+    fun buyOrEquipBoardTheme(theme: BoardTheme) {
+        viewModelScope.launch {
+            val owned = shopInventory.value.isOwned(theme.id, theme.priceCoins)
+            if (owned) {
+                localRepository.equipBoardTheme(theme)
+                soundManager.playPawnStep()
+                _overlay.update { it.copy(snackbarMessage = "🏁 ${theme.title} board equipped!") }
+            } else {
+                if (deductCoinsForShop(theme.priceCoins)) {
+                    localRepository.unlockShopItem(theme.id)
+                    localRepository.equipBoardTheme(theme)
+                    soundManager.playVictory()
+                    _overlay.update { it.copy(snackbarMessage = "🎉 Unlocked & equipped ${theme.title} board!") }
+                } else {
+                    _overlay.update {
+                        it.copy(snackbarMessage = "Not enough coins! Watch an Ad or Spin the Wheel to earn more.")
+                    }
+                }
+            }
+        }
+    }
+
+    fun buyOrEquipPawnStyle(style: PawnStyle) {
+        viewModelScope.launch {
+            val owned = shopInventory.value.isOwned(style.id, style.priceCoins)
+            if (owned) {
+                localRepository.equipPawnStyle(style)
+                soundManager.playPawnStep()
+                _overlay.update { it.copy(snackbarMessage = "♟️ ${style.title} pawns equipped!") }
+            } else {
+                if (deductCoinsForShop(style.priceCoins)) {
+                    localRepository.unlockShopItem(style.id)
+                    localRepository.equipPawnStyle(style)
+                    soundManager.playVictory()
+                    _overlay.update { it.copy(snackbarMessage = "🎉 Unlocked & equipped ${style.title} pawns!") }
+                } else {
+                    _overlay.update {
+                        it.copy(snackbarMessage = "Not enough coins! Watch an Ad or Spin the Wheel to earn more.")
+                    }
+                }
+            }
+        }
+    }
+
+    fun buyOrEquipAvatar(item: RoyalAvatarItem) {
+        viewModelScope.launch {
+            val owned = shopInventory.value.isOwned(item.id, item.priceCoins)
+            if (owned) {
+                applyAvatarEverywhere(item.emoji)
+                soundManager.playPawnStep()
+                _overlay.update { it.copy(snackbarMessage = "${item.emoji} ${item.title} equipped!") }
+            } else {
+                if (deductCoinsForShop(item.priceCoins)) {
+                    localRepository.unlockShopItem(item.id)
+                    applyAvatarEverywhere(item.emoji)
+                    soundManager.playVictory()
+                    _overlay.update { it.copy(snackbarMessage = "🎉 Unlocked & equipped ${item.emoji} ${item.title}!") }
+                } else {
+                    _overlay.update {
+                        it.copy(snackbarMessage = "Not enough coins! Watch an Ad or Spin the Wheel to earn more.")
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun applyAvatarEverywhere(emoji: String) {
+        localRepository.equipAvatarEmoji(emoji)
+        if (auth?.currentUser != null) {
+            val cur = profile.value
+            firestoreRepository.updateProfilePreferences(
+                name = cur.name,
+                avatar = emoji,
+                preferredColor = cur.preferredColor,
+                soundEnabled = cur.soundEnabled,
+                hapticsEnabled = cur.hapticsEnabled,
+                currentProfile = cur
+            )
         }
     }
 

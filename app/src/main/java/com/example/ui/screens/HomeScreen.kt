@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Stars
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -111,6 +112,7 @@ fun HomeScreen(
     onOpenDailySpin: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenLeaderboard: () -> Unit,
+    onOpenShop: () -> Unit,
     onSignInWithGoogle: () -> Unit,
     onWatchAdForCoins: () -> Unit
 ) {
@@ -209,54 +211,65 @@ fun HomeScreen(
                         }
                     }
 
-                    // Coins + Spin + Settings
+                    // Coins + Shop + Spin + Settings
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        // Coins Counter + Bonus Trigger
+                        // Coins Counter (opens Royal Shop)
                         GlassPanel(
                             cornerRadius = 50.dp,
                             modifier = Modifier
                                 .testTag("coins_pill_button")
-                                .clickable(onClick = onOpenDailySpin)
+                                .clickable(onClick = onOpenShop)
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(20.dp)
+                                        .size(18.dp)
                                         .clip(CircleShape)
                                         .background(GoldMid)
                                         .border(1.dp, GoldBright, CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text("🪙", fontSize = 11.sp)
+                                    Text("🪙", fontSize = 10.sp)
                                 }
                                 Text(
                                     text = formatCoins(profile.coins),
                                     style = MaterialTheme.typography.titleSmall.copy(fontSize = 12.sp),
-                                    color = GoldBright
-                                )
-                                Text(
-                                    text = stringResource(R.string.bonus_button),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                    color = Color.White,
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(ActionGreenDark)
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    color = GoldBright,
+                                    maxLines = 1
                                 )
                             }
+                        }
+
+                        // Royal Shop Quick Button
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(Brush.verticalGradient(listOf(GoldBright, GoldDeep)))
+                                .border(1.5.dp, Color.White, CircleShape)
+                                .testTag("shop_header_button")
+                                .clickable(onClick = onOpenShop),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Storefront,
+                                contentDescription = stringResource(R.string.cd_royal_shop),
+                                tint = RoyalBgEdge,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
 
                         // Daily Spin Button
                         Box(
                             modifier = Modifier
-                                .size(42.dp)
+                                .size(40.dp)
                                 .clip(CircleShape)
                                 .background(Brush.verticalGradient(listOf(SpinAmberLight, SpinAmberDark)))
                                 .border(1.5.dp, GoldBorder, CircleShape)
@@ -271,7 +284,7 @@ fun HomeScreen(
                         GlassPanel(
                             cornerRadius = 50.dp,
                             modifier = Modifier
-                                .size(42.dp)
+                                .size(40.dp)
                                 .testTag("settings_header_button")
                                 .clickable(onClick = onOpenSettings)
                         ) {
@@ -415,6 +428,73 @@ fun HomeScreen(
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
+
+                    // Royal Shop Card — Spend Collected Coins on Dice, Boards, Pawns & Avatars
+                    GlassPanel(
+                        cornerRadius = 18.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp)
+                            .testTag("home_open_royal_shop")
+                            .clickable(onClick = onOpenShop)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(Brush.linearGradient(listOf(GoldBright, GoldDeep)))
+                                        .border(1.5.dp, Color.White, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Storefront,
+                                        contentDescription = stringResource(R.string.cd_royal_shop),
+                                        tint = RoyalBgEdge,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        text = stringResource(R.string.royal_shop_title),
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        ),
+                                        color = GoldBright
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.royal_shop_subtitle),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = "SHOP ›",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = RoyalBgEdge,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Brush.horizontalGradient(listOf(GoldBright, GoldMid)))
+                                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
 
                     // Watch Ad to Collect Free Coins
                     GlassPanel(

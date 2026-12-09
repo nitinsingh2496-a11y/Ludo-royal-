@@ -53,6 +53,7 @@ object RewardedAdManager {
     private var rewardedAd: RewardedAd? = null
     private var fallbackInterstitialAd: InterstitialAd? = null
     private var isShowingAd = false
+    private var isPreloading = false
     private var preloadRetryCount = 0
 
     private val _isAdReady = MutableStateFlow(false)
@@ -141,33 +142,33 @@ object RewardedAdManager {
     fun preloadAd(context: Context) {
         val appContext = context.applicationContext
         ensureInitialized(appContext) {
-            if (rewardedAd != null || fallbackInterstitialAd != null || _isLoadingAd.value) return@ensureInitialized
+            if (rewardedAd != null || fallbackInterstitialAd != null || isPreloading) return@ensureInitialized
             val loadContext = context.findActivity()?.takeIf { !it.isFinishing && !it.isDestroyed }
                 ?: lastActivityRef?.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
                 ?: appContext
 
-            _isLoadingAd.value = true
+            isPreloading = true
             loadWithWaterfall(
                 loadContext = loadContext,
                 onRewardedLoaded = { ad ->
                     rewardedAd = ad
                     preloadRetryCount = 0
-                    _isLoadingAd.value = false
+                    isPreloading = false
                     _isAdReady.value = true
                 },
                 onInterstitialLoaded = { ad ->
                     fallbackInterstitialAd = ad
                     preloadRetryCount = 0
-                    _isLoadingAd.value = false
+                    isPreloading = false
                     _isAdReady.value = true
                 },
                 onAllFailed = { loadError ->
-                    _isLoadingAd.value = false
+                    isPreloading = false
                     _isAdReady.value = false
                     Log.w(TAG, "Preload waterfall failed (code=${loadError.code}): ${loadError.message}")
-                    if (preloadRetryCount < 3) {
+                    if (preloadRetryCount < 2) {
                         preloadRetryCount++
-                        val retryDelayMs = preloadRetryCount * 4_000L
+                        val retryDelayMs = preloadRetryCount * 5_000L
                         mainHandler.postDelayed({ preloadAd(appContext) }, retryDelayMs)
                     }
                 }
@@ -218,16 +219,35 @@ object RewardedAdManager {
                 return@post
             }
 
-            // Load on demand once MobileAds is initialized
+            // Load on demand once MobileAds is initialized (with 12s safety timeout)
             _isLoadingAd.value = true
+            var completed = false
+            val timeoutRunnable = Runnable {
+                if (!completed) {
+                    completed = true
+                    _isLoadingAd.value = false
+                    onAdFailed("Ad took too long to load. Please try again.")
+                }
+            }
+            mainHandler.postDelayed(timeoutRunnable, 12_000L)
+
             ensureInitialized(appContext) {
+                if (completed) return@ensureInitialized
                 if (activity.isFinishing || activity.isDestroyed) {
+                    completed = true
+                    mainHandler.removeCallbacks(timeoutRunnable)
                     _isLoadingAd.value = false
                     return@ensureInitialized
                 }
                 loadWithWaterfall(
                     loadContext = activity,
                     onRewardedLoaded = { ad ->
+                        if (completed) {
+                            rewardedAd = ad
+                            return@loadWithWaterfall
+                        }
+                        completed = true
+                        mainHandler.removeCallbacks(timeoutRunnable)
                         preloadRetryCount = 0
                         _isLoadingAd.value = false
                         _isAdReady.value = true
@@ -245,6 +265,12 @@ object RewardedAdManager {
                         }
                     },
                     onInterstitialLoaded = { ad ->
+                        if (completed) {
+                            fallbackInterstitialAd = ad
+                            return@loadWithWaterfall
+                        }
+                        completed = true
+                        mainHandler.removeCallbacks(timeoutRunnable)
                         preloadRetryCount = 0
                         _isLoadingAd.value = false
                         _isAdReady.value = true
@@ -262,6 +288,9 @@ object RewardedAdManager {
                         }
                     },
                     onAllFailed = { loadError ->
+                        if (completed) return@loadWithWaterfall
+                        completed = true
+                        mainHandler.removeCallbacks(timeoutRunnable)
                         _isLoadingAd.value = false
                         _isAdReady.value = false
                         Log.w(TAG, "On-demand ad waterfall failed (code=${loadError.code}): ${loadError.message}")

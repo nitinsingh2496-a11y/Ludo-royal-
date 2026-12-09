@@ -42,4 +42,7 @@
     <string name="watch_ad_collect_coins">Watch Ad • +500 Coins</string>
     <string name="watch_ad_loading">Loading Ad...</string>
     <string name="watch_ad_victory_bonus">Watch Ad • +500 Bonus Coins</string>
+    <string name="royal_shop_title">Royal Shop</string>
+    <string name="royal_shop_subtitle">Spend coins on Dice, Boards, Pawns &amp; Avatars</string>
+    <string name="cd_royal_shop">Open Royal Shop</string>
 </resources>

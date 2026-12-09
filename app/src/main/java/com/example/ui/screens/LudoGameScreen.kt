@@ -73,6 +73,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.data.BoardTheme
+import com.example.data.PawnStyle
+import com.example.data.ShopInventory
 import com.example.game.LudoEngine
 import com.example.game.LudoToken
 import com.example.game.PlayerColor
@@ -121,6 +124,7 @@ fun LudoGameScreen(
     viewModel: LudoViewModel,
     soundEnabled: Boolean,
     isAdLoading: Boolean,
+    shopInventory: ShopInventory = ShopInventory(),
     onToggleSound: () -> Unit,
     onExitToHome: () -> Unit,
     onMatchWinShowAd: () -> Unit,
@@ -231,6 +235,8 @@ fun LudoGameScreen(
             // ==================== 15x15 INTERACTIVE LUDO BOARD ====================
             LudoBoardCanvas(
                 state = state,
+                boardTheme = shopInventory.equippedBoardTheme,
+                pawnStyle = shopInventory.equippedPawnStyle,
                 onTokenTap = { color, index -> viewModel.onTokenTapped(color, index) },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -314,6 +320,7 @@ fun LudoGameScreen(
                                 isRolling = state.phase == TurnPhase.ROLLING,
                                 canRoll = canHumanRoll,
                                 accentColor = state.activePlayer.color.primary,
+                                diceSkin = shopInventory.equippedDiceSkin,
                                 onRoll = { viewModel.onDiceTapped() }
                             )
                             Spacer(modifier = Modifier.height(3.dp))
@@ -460,6 +467,8 @@ private fun PlayerCornerBadge(
 @Composable
 private fun LudoBoardCanvas(
     state: LudoUiState,
+    boardTheme: BoardTheme,
+    pawnStyle: PawnStyle,
     onTokenTap: (PlayerColor, Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -527,11 +536,11 @@ private fun LudoBoardCanvas(
         modifier = modifier
             .shadow(16.dp, RoundedCornerShape(18.dp))
             .clip(RoundedCornerShape(18.dp))
-            .background(BoardFrameWood)
-            .border(3.dp, GoldMid.copy(alpha = 0.8f), RoundedCornerShape(18.dp))
+            .background(boardTheme.frameColor)
+            .border(3.dp, boardTheme.borderColor.copy(alpha = 0.88f), RoundedCornerShape(18.dp))
             .padding(5.dp)
             .clip(RoundedCornerShape(13.dp))
-            .background(BoardIvory)
+            .background(boardTheme.trackBg)
             .testTag("ludo_board_canvas")
             .pointerInput(Unit) {
                 detectTapGestures { tapOffset ->
@@ -558,8 +567,8 @@ private fun LudoBoardCanvas(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val cell = size.width / 15f
 
-            // 1. Draw Ivory Track Grid Cells
-            drawRect(BoardIvory, Offset.Zero, size)
+            // 1. Draw Themed Track Grid Cells
+            drawRect(boardTheme.trackBg, Offset.Zero, size)
             for (r in 0 until 15) {
                 for (c in 0 until 15) {
                     val inCornerYard = (r < 6 && c < 6) || (r < 6 && c > 8) ||
@@ -567,7 +576,7 @@ private fun LudoBoardCanvas(
                     val inCenterHome = r in 6..8 && c in 6..8
                     if (!inCornerYard && !inCenterHome) {
                         drawRect(
-                            color = BoardGridStroke,
+                            color = boardTheme.gridStroke,
                             topLeft = Offset(c * cell, r * cell),
                             size = Size(cell, cell),
                             style = Stroke(width = 1.dp.toPx())
@@ -610,12 +619,12 @@ private fun LudoBoardCanvas(
             LudoEngine.starTrackIndices.forEach { idx ->
                 val coord = LudoEngine.mainTrackCoords[idx]
                 drawRect(
-                    color = BoardSafeStarBg,
+                    color = boardTheme.safeStarBg,
                     topLeft = Offset(coord.col * cell, coord.row * cell),
                     size = Size(cell, cell)
                 )
                 drawRect(
-                    color = BoardGridStroke,
+                    color = boardTheme.gridStroke,
                     topLeft = Offset(coord.col * cell, coord.row * cell),
                     size = Size(cell, cell),
                     style = Stroke(width = 1.dp.toPx())
@@ -623,15 +632,15 @@ private fun LudoBoardCanvas(
                 drawStarShape(
                     center = Offset((coord.col + 0.5f) * cell, (coord.row + 0.5f) * cell),
                     outerRadius = cell * 0.34f,
-                    color = BoardSafeStarIcon
+                    color = boardTheme.safeStarIcon
                 )
             }
 
             // 4. Four Corner Home Yards
-            drawHomeYard(PlayerColor.RED, 0, 0, cell)
-            drawHomeYard(PlayerColor.GREEN, 0, 9, cell)
-            drawHomeYard(PlayerColor.YELLOW, 9, 9, cell)
-            drawHomeYard(PlayerColor.BLUE, 9, 0, cell)
+            drawHomeYard(PlayerColor.RED, 0, 0, cell, boardTheme.yardInnerBg)
+            drawHomeYard(PlayerColor.GREEN, 0, 9, cell, boardTheme.yardInnerBg)
+            drawHomeYard(PlayerColor.YELLOW, 9, 9, cell, boardTheme.yardInnerBg)
+            drawHomeYard(PlayerColor.BLUE, 9, 0, cell, boardTheme.yardInnerBg)
 
             // 5. Center 3x3 Multicolored Home Crown Triangles
             val cLeft = 6f * cell
@@ -677,7 +686,8 @@ private fun LudoBoardCanvas(
                     center = Offset(c * cell, r * cell),
                     radius = finalRadius,
                     fillColor = token.color.primary,
-                    highlightRing = isMovable
+                    highlightRing = isMovable,
+                    pawnStyle = pawnStyle
                 )
             }
         }
@@ -688,7 +698,8 @@ private fun DrawScope.drawHomeYard(
     color: PlayerColor,
     startRow: Int,
     startCol: Int,
-    cell: Float
+    cell: Float,
+    innerYardColor: Color
 ) {
     val left = startCol * cell
     val top = startRow * cell
@@ -706,10 +717,10 @@ private fun DrawScope.drawHomeYard(
         style = Stroke(width = 1.5.dp.toPx())
     )
 
-    // Inner White Rounded Courtyard
+    // Inner Rounded Courtyard
     val pad = cell * 0.92f
     drawRoundRect(
-        color = Color.White,
+        color = innerYardColor,
         topLeft = Offset(left + pad, top + pad),
         size = Size(yardSize - pad * 2f, yardSize - pad * 2f),
         cornerRadius = CornerRadius(cell * 0.6f, cell * 0.6f)

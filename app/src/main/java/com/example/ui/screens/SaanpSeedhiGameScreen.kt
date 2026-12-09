@@ -65,6 +65,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.data.BoardTheme
+import com.example.data.PawnStyle
+import com.example.data.ShopInventory
 import com.example.game.LadderLink
 import com.example.game.SaanpPlayerState
 import com.example.game.SaanpSeedhiEngine
@@ -105,6 +108,7 @@ fun SaanpSeedhiGameScreen(
     viewModel: SaanpSeedhiViewModel,
     soundEnabled: Boolean,
     isAdLoading: Boolean,
+    shopInventory: ShopInventory = ShopInventory(),
     onToggleSound: () -> Unit,
     onExitToHome: () -> Unit,
     onMatchWinShowAd: () -> Unit,
@@ -257,6 +261,8 @@ fun SaanpSeedhiGameScreen(
             ) {
                 SaanpSeedhiBoardCanvas(
                     players = state.players,
+                    boardTheme = shopInventory.equippedBoardTheme,
+                    pawnStyle = shopInventory.equippedPawnStyle,
                     modifier = Modifier.fillMaxSize()
                 )
 
@@ -330,6 +336,7 @@ fun SaanpSeedhiGameScreen(
                                 isRolling = state.phase == SaanpPhase.ROLLING,
                                 canRoll = canRoll,
                                 accentColor = state.activePlayer.config.color.primary,
+                                diceSkin = shopInventory.equippedDiceSkin,
                                 onRoll = { viewModel.onDiceTapped() }
                             )
                             Spacer(modifier = Modifier.height(3.dp))
@@ -396,6 +403,8 @@ fun SaanpSeedhiGameScreen(
 @Composable
 private fun SaanpSeedhiBoardCanvas(
     players: List<SaanpPlayerState>,
+    boardTheme: BoardTheme,
+    pawnStyle: PawnStyle,
     modifier: Modifier = Modifier
 ) {
     val animatedPlayerCoords = players.mapIndexed { idx, p ->
@@ -429,8 +438,8 @@ private fun SaanpSeedhiBoardCanvas(
         modifier = modifier
             .shadow(16.dp, RoundedCornerShape(18.dp))
             .clip(RoundedCornerShape(18.dp))
-            .background(BoardFrameWood)
-            .border(3.dp, GoldMid.copy(alpha = 0.85f), RoundedCornerShape(18.dp))
+            .background(boardTheme.frameColor)
+            .border(3.dp, boardTheme.borderColor.copy(alpha = 0.88f), RoundedCornerShape(18.dp))
             .padding(5.dp)
             .clip(RoundedCornerShape(13.dp))
             .testTag("saanp_board_canvas")
@@ -443,17 +452,17 @@ private fun SaanpSeedhiBoardCanvas(
                 for (c in 0 until 10) {
                     val tileNum = SaanpSeedhiEngine.rowColToTile(r, c)
                     val tileColor = when {
-                        tileNum == 100 -> SnakeTileGold
-                        tileNum == 1 -> Color(0xFFDCFCE7)
-                        (r + c) % 3 == 0 -> SnakeTileEven
-                        (r + c) % 3 == 1 -> SnakeTileOdd
-                        else -> SnakeTileAccent
+                        tileNum == 100 -> boardTheme.snakeGold
+                        tileNum == 1 -> boardTheme.safeStarBg
+                        (r + c) % 3 == 0 -> boardTheme.snakeEven
+                        (r + c) % 3 == 1 -> boardTheme.snakeOdd
+                        else -> boardTheme.snakeAccent
                     }
                     val left = c * cell
                     val top = r * cell
                     drawRect(tileColor, Offset(left, top), Size(cell, cell))
                     drawRect(
-                        BoardGridStroke,
+                        boardTheme.gridStroke,
                         Offset(left, top),
                         Size(cell, cell),
                         style = Stroke(width = 0.8.dp.toPx())
@@ -462,7 +471,7 @@ private fun SaanpSeedhiBoardCanvas(
                     drawContext.canvas.nativeCanvas.apply {
                         val paint = android.graphics.Paint().apply {
                             color = if (tileNum == 100) android.graphics.Color.rgb(146, 64, 14)
-                            else android.graphics.Color.rgb(55, 48, 88)
+                            else boardTheme.snakeTextArgb
                             textSize = (cell * 0.27f).coerceAtLeast(18f)
                             isFakeBoldText = tileNum == 100 || tileNum == 1
                             textAlign = android.graphics.Paint.Align.LEFT
@@ -489,7 +498,8 @@ private fun SaanpSeedhiBoardCanvas(
                     center = Offset(c * cell, r * cell),
                     radius = cell * 0.35f,
                     fillColor = player.config.color.primary,
-                    highlightRing = false
+                    highlightRing = false,
+                    pawnStyle = pawnStyle
                 )
             }
         }
