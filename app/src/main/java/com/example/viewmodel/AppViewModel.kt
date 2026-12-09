@@ -1,0 +1,455 @@
+package com.example.viewmodel
+
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.auth.authStateFlow
+import com.example.data.LeaderboardEntry
+import com.example.data.LudoFirestoreRepository
+import com.example.data.MatchHistoryRecord
+import com.example.data.PlayerProfile
+import com.example.data.SoundEffectsManager
+import com.example.data.UserProfileRepository
+import com.example.game.GameModeType
+import com.example.game.MatchConfig
+import com.example.game.PlayerColor
+import com.example.game.ScreenDestination
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+sealed interface UiState<out T> {
+    data object Loading : UiState<Nothing>
+    data class Success<T>(val data: T) : UiState<T>
+    data class Error(val message: String) : UiState<Nothing>
+}
+
+data class HomeOverlayState(
+    val activeSetupMode: GameModeType? = null,
+    val showDailySpin: Boolean = false,
+    val showSettings: Boolean = false,
+    val showLeaderboard: Boolean = false,
+    val snackbarMessage: String? = null
+)
+
+data class AuthUiState(
+    val isSignedIn: Boolean = false,
+    val userId: String? = null,
+    val displayName: String? = null,
+    val email: String? = null,
+    val isSigningIn: Boolean = false,
+    val authStatusMessage: String? = null
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AppViewModel(
+    private val localRepository: UserProfileRepository,
+    private val firestoreRepository: LudoFirestoreRepository,
+    val soundManager: SoundEffectsManager,
+    private val auth: FirebaseAuth? = runCatching { Firebase.auth }.getOrNull()
+) : ViewModel() {
+
+    private val currentUserFlow: StateFlow<FirebaseUser?> = (auth?.authStateFlow() ?: flowOf(null))
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = auth?.currentUser
+        )
+
+    private val _authInteraction = MutableStateFlow(Pair(false, null as String?))
+
+    val authState: StateFlow<AuthUiState> = kotlinx.coroutines.flow.combine(
+        currentUserFlow,
+        _authInteraction
+    ) { user, (isSigningIn, message) ->
+        AuthUiState(
+            isSignedIn = user != null,
+            userId = user?.uid,
+            displayName = user?.displayName,
+            email = user?.email,
+            isSigningIn = isSigningIn,
+            authStatusMessage = if (user != null) null else message
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = AuthUiState(
+            isSignedIn = auth?.currentUser != null,
+            userId = auth?.currentUser?.uid,
+            displayName = auth?.currentUser?.displayName,
+            email = auth?.currentUser?.email
+        )
+    )
+
+    // Seamless switch: local DataStore when Guest, live Firestore when signed in with Google
+    val profile: StateFlow<PlayerProfile> = currentUserFlow
+        .flatMapLatest { user ->
+            if (user == null) {
+                localRepository.profileFlow
+            } else {
+                firestoreRepository.observeUserProfile(user.uid)
+                    .catch { error ->
+                        val firestoreError = generateSequence(error) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (firestoreError == null && error is CancellationException) throw error
+                        Log.w(TAG, "Profile stream error", firestoreError ?: error)
+                        emit(PlayerProfile(name = user.displayName?.take(20) ?: "RoyalPlayer"))
+                    }
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+            initialValue = PlayerProfile()
+        )
+
+    // Strictly gated behind Google Sign-In: never queries Firestore while signed out
+    val leaderboardState: StateFlow<UiState<List<LeaderboardEntry>>> = currentUserFlow
+        .flatMapLatest { user ->
+            if (user == null) {
+                flowOf(UiState.Success(emptyList()))
+            } else {
+                firestoreRepository.observeLeaderboard()
+                    .map<List<LeaderboardEntry>, UiState<List<LeaderboardEntry>>> { UiState.Success(it) }
+                    .catch { error ->
+                        val firestoreError = generateSequence(error) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (firestoreError == null && error is CancellationException) throw error
+                        val rootError = firestoreError ?: error
+                        Log.w(TAG, "Leaderboard stream error", rootError)
+                        emit(UiState.Error(rootError.message ?: "Failed to load leaderboard"))
+                    }
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+            initialValue = UiState.Loading
+        )
+
+    // Strictly gated behind Google Sign-In: never queries Firestore while signed out
+    val matchHistoryState: StateFlow<UiState<List<MatchHistoryRecord>>> = currentUserFlow
+        .flatMapLatest { user ->
+            if (user == null) {
+                flowOf(UiState.Success(emptyList()))
+            } else {
+                firestoreRepository.observeMatchHistory(user.uid)
+                    .map<List<MatchHistoryRecord>, UiState<List<MatchHistoryRecord>>> { UiState.Success(it) }
+                    .catch { error ->
+                        val firestoreError = generateSequence(error) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (firestoreError == null && error is CancellationException) throw error
+                        val rootError = firestoreError ?: error
+                        Log.w(TAG, "Match history stream error", rootError)
+                        emit(UiState.Error(rootError.message ?: "Failed to load match history"))
+                    }
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+            initialValue = UiState.Loading
+        )
+
+    private val _screen = MutableStateFlow<ScreenDestination>(ScreenDestination.Home)
+    val screen: StateFlow<ScreenDestination> = _screen.asStateFlow()
+
+    private val _overlay = MutableStateFlow(HomeOverlayState())
+    val overlay: StateFlow<HomeOverlayState> = _overlay.asStateFlow()
+
+    private val _levelUpEvent = MutableStateFlow<Int?>(null)
+    val levelUpEvent: StateFlow<Int?> = _levelUpEvent.asStateFlow()
+
+    fun consumeLevelUpEvent() {
+        _levelUpEvent.value = null
+    }
+
+    init {
+        viewModelScope.launch {
+            currentUserFlow.collect { user ->
+                if (user != null) {
+                    firestoreRepository.ensureProfileInitialized(user.displayName)
+                }
+            }
+        }
+        viewModelScope.launch {
+            profile.collect { p ->
+                soundManager.soundEnabled = p.soundEnabled
+                soundManager.hapticsEnabled = p.hapticsEnabled
+            }
+        }
+    }
+
+    fun setAuthLoading(loading: Boolean) {
+        _authInteraction.update { it.copy(first = loading, second = if (loading) null else it.second) }
+    }
+
+    fun setAuthStatusMessage(message: String?) {
+        _authInteraction.update { Pair(false, message) }
+    }
+
+    fun onSignedInSuccess() {
+        _authInteraction.value = Pair(false, null)
+        _overlay.update { it.copy(snackbarMessage = "Signed in with Google! Cloud Sync is now active.") }
+    }
+
+    fun onSignedOutSuccess() {
+        _authInteraction.value = Pair(false, null)
+        _overlay.update { it.copy(snackbarMessage = "Signed out. Playing in Offline Guest Mode.") }
+    }
+
+    fun currentEpochDay(): Long = localRepository.currentEpochDay()
+
+    fun openSetup(mode: GameModeType) {
+        _overlay.update { it.copy(activeSetupMode = mode) }
+    }
+
+    fun dismissSetup() {
+        _overlay.update { it.copy(activeSetupMode = null) }
+    }
+
+    fun openDailySpin() {
+        _overlay.update { it.copy(showDailySpin = true) }
+    }
+
+    fun dismissDailySpin() {
+        _overlay.update { it.copy(showDailySpin = false) }
+    }
+
+    fun openSettings() {
+        _authInteraction.update { it.copy(second = null) }
+        _overlay.update { it.copy(showSettings = true) }
+    }
+
+    fun dismissSettings() {
+        _overlay.update { it.copy(showSettings = false) }
+    }
+
+    fun openLeaderboard() {
+        _authInteraction.update { it.copy(second = null) }
+        _overlay.update { it.copy(showLeaderboard = true) }
+    }
+
+    fun dismissLeaderboard() {
+        _overlay.update { it.copy(showLeaderboard = false) }
+    }
+
+    fun showSnackbar(message: String) {
+        _overlay.update { it.copy(snackbarMessage = message) }
+    }
+
+    fun clearSnackbar() {
+        _overlay.update { it.copy(snackbarMessage = null) }
+    }
+
+    fun startMatch(config: MatchConfig) {
+        viewModelScope.launch {
+            if (config.entryStakeCoins > 0) {
+                val paid = if (auth?.currentUser != null) {
+                    firestoreRepository.spendCoins(config.entryStakeCoins, profile.value).getOrDefault(false)
+                } else {
+                    localRepository.spendCoins(config.entryStakeCoins)
+                }
+                if (!paid) {
+                    _overlay.update {
+                        it.copy(snackbarMessage = "Not enough coins! Spin the Fortune Wheel or pick a lower stake.")
+                    }
+                    return@launch
+                }
+            }
+            _overlay.update { it.copy(activeSetupMode = null) }
+            _screen.value = if (config.mode.isSaanpSeedhi) {
+                ScreenDestination.SaanpSeedhiGame(config)
+            } else {
+                ScreenDestination.LudoGame(config)
+            }
+        }
+    }
+
+    fun returnToHome() {
+        _screen.value = ScreenDestination.Home
+    }
+
+    fun saveProfile(
+        name: String,
+        avatar: String,
+        preferredColor: PlayerColor,
+        soundEnabled: Boolean,
+        hapticsEnabled: Boolean
+    ) {
+        viewModelScope.launch {
+            localRepository.updateProfile(name, avatar, preferredColor, soundEnabled, hapticsEnabled)
+            if (auth?.currentUser != null) {
+                val result = firestoreRepository.updateProfilePreferences(
+                    name = name,
+                    avatar = avatar,
+                    preferredColor = preferredColor,
+                    soundEnabled = soundEnabled,
+                    hapticsEnabled = hapticsEnabled,
+                    currentProfile = profile.value
+                )
+                _overlay.update {
+                    it.copy(
+                        showSettings = false,
+                        snackbarMessage = if (result.isSuccess) "Royal Profile Synced to Cloud!"
+                        else "Saved locally — Cloud sync will retry shortly."
+                    )
+                }
+            } else {
+                _overlay.update {
+                    it.copy(
+                        showSettings = false,
+                        snackbarMessage = "Royal Profile Updated!"
+                    )
+                }
+            }
+        }
+    }
+
+    fun toggleSoundQuick() {
+        viewModelScope.launch {
+            val next = !profile.value.soundEnabled
+            localRepository.toggleSound(next)
+            if (auth?.currentUser != null) {
+                firestoreRepository.toggleSound(next)
+            }
+        }
+    }
+
+    fun recordSpinWin(coinsWon: Int) {
+        viewModelScope.launch {
+            val prevLevel = profile.value.level
+            val nextLevel = ((profile.value.xp + 25) / 200).coerceAtLeast(1)
+            if (auth?.currentUser != null) {
+                val result = firestoreRepository.recordSpinReward(coinsWon, profile.value)
+                if (result.isSuccess) {
+                    soundManager.playVictory()
+                    _overlay.update {
+                        it.copy(snackbarMessage = "+$coinsWon Coins added to your Cloud Treasury!")
+                    }
+                    if (nextLevel > prevLevel) _levelUpEvent.value = nextLevel
+                }
+            } else {
+                localRepository.recordSpinReward(coinsWon)
+                soundManager.playVictory()
+                _overlay.update {
+                    it.copy(snackbarMessage = "+$coinsWon Coins added to your Royal Treasury!")
+                }
+                if (nextLevel > prevLevel) _levelUpEvent.value = nextLevel
+            }
+        }
+    }
+
+    fun claimDailyChest() {
+        viewModelScope.launch {
+            val prevLevel = profile.value.level
+            val nextLevel = ((profile.value.xp + 40) / 200).coerceAtLeast(1)
+            val claimed = if (auth?.currentUser != null) {
+                firestoreRepository.claimDailyChest(profile.value, 500).getOrDefault(false)
+            } else {
+                localRepository.claimDailyChest(500)
+            }
+            if (claimed) {
+                soundManager.playVictory()
+                _overlay.update {
+                    it.copy(snackbarMessage = "Daily Royal Chest claimed: +500 Coins!")
+                }
+                if (nextLevel > prevLevel) _levelUpEvent.value = nextLevel
+            }
+        }
+    }
+
+    fun awardAdBonusCoins(coins: Int = 500, sourceLabel: String = "Ad Reward") {
+        viewModelScope.launch {
+            val prevLevel = profile.value.level
+            val nextLevel = ((profile.value.xp + 20) / 200).coerceAtLeast(1)
+            if (auth?.currentUser != null) {
+                val result = firestoreRepository.awardBonusCoins(coins, profile.value, xpGain = 20)
+                if (result.isSuccess) {
+                    soundManager.playVictory()
+                    _overlay.update {
+                        it.copy(snackbarMessage = "🎉 $sourceLabel: +$coins Coins collected!")
+                    }
+                    if (nextLevel > prevLevel) _levelUpEvent.value = nextLevel
+                }
+            } else {
+                localRepository.addBonusCoins(coins, xpGain = 20)
+                soundManager.playVictory()
+                _overlay.update {
+                    it.copy(snackbarMessage = "🎉 $sourceLabel: +$coins Coins collected!")
+                }
+                if (nextLevel > prevLevel) _levelUpEvent.value = nextLevel
+            }
+        }
+    }
+
+    fun recordMatchFinished(
+        mode: GameModeType,
+        playerColor: PlayerColor,
+        humanWon: Boolean,
+        winnerName: String,
+        coinsWon: Int,
+        capturesMade: Int
+    ) {
+        viewModelScope.launch {
+            val xpGain = if (humanWon) 120 else 35
+            val prevLevel = profile.value.level
+            val nextLevel = ((profile.value.xp + xpGain) / 200).coerceAtLeast(1)
+            if (auth?.currentUser != null) {
+                firestoreRepository.recordMatchResult(
+                    mode = mode,
+                    playerColor = playerColor,
+                    humanWon = humanWon,
+                    winnerName = winnerName,
+                    coinsWon = coinsWon,
+                    capturesMade = capturesMade,
+                    currentProfile = profile.value
+                )
+            } else {
+                localRepository.recordMatchResult(
+                    isLudo = !mode.isSaanpSeedhi,
+                    humanWon = humanWon,
+                    coinsWon = coinsWon,
+                    capturesMade = capturesMade
+                )
+            }
+            if (nextLevel > prevLevel) {
+                _overlay.update {
+                    it.copy(snackbarMessage = "👑 Level Up! You reached Level $nextLevel!")
+                }
+                if (!humanWon) {
+                    // Win flow already plays the post-win rewarded ad; trigger here for non-win level-ups
+                    _levelUpEvent.value = nextLevel
+                }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        soundManager.release()
+    }
+
+    private companion object {
+        const val TAG = "AppViewModel"
+        const val STOP_TIMEOUT_MS = 5_000L
+    }
+}

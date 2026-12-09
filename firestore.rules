@@ -1,0 +1,189 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default Deny Everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== GLOBAL HELPERS ====================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidColor(color) {
+      return color is string && color in ['RED', 'GREEN', 'YELLOW', 'BLUE'];
+    }
+
+    function isValidMode(mode) {
+      return mode is string && mode in ['PASS_AND_PLAY', 'SAANP_SEEDHI', 'VS_COMPUTER', 'ROYAL_ARENA'];
+    }
+
+    // ==================== ENTITY VALIDATION BLUEPRINTS ====================
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 20 &&
+             data.avatar is string && data.avatar.size() >= 1 && data.avatar.size() <= 12 &&
+             isValidColor(data.preferredColor) &&
+             data.coins is int && data.coins >= 0 && data.coins <= 10000000 &&
+             data.xp is int && data.xp >= 0 && data.xp <= 10000000 &&
+             data.gamesPlayed is int && data.gamesPlayed >= 0 && data.gamesPlayed <= 100000 &&
+             data.ludoWins is int && data.ludoWins >= 0 && data.ludoWins <= 100000 &&
+             data.saanpWins is int && data.saanpWins >= 0 && data.saanpWins <= 100000 &&
+             data.tokensCaptured is int && data.tokensCaptured >= 0 && data.tokensCaptured <= 500000 &&
+             data.soundEnabled is bool &&
+             data.hapticsEnabled is bool &&
+             data.dailySpinsLeft is int && data.dailySpinsLeft >= 0 && data.dailySpinsLeft <= 3 &&
+             data.lastSpinDay is int && data.lastSpinDay >= 0 && data.lastSpinDay <= 100000 &&
+             data.lastChestClaimDay is int && data.lastChestClaimDay >= 0 && data.lastChestClaimDay <= 100000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMatchRecord(data) {
+      return data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+             isValidMode(data.mode) &&
+             isValidColor(data.playerColor) &&
+             data.won is bool &&
+             data.winnerName is string && data.winnerName.size() >= 1 && data.winnerName.size() <= 30 &&
+             data.coinsDelta is int && data.coinsDelta >= -100000 && data.coinsDelta <= 100000 &&
+             data.captures is int && data.captures >= 0 && data.captures <= 100 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+             data.visibility is string && data.visibility == 'PUBLIC' &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 20 &&
+             data.avatar is string && data.avatar.size() >= 1 && data.avatar.size() <= 12 &&
+             isValidColor(data.preferredColor) &&
+             data.level is int && data.level >= 1 && data.level <= 50000 &&
+             data.totalWins is int && data.totalWins >= 0 && data.totalWins <= 200000 &&
+             data.coins is int && data.coins >= 0 && data.coins <= 10000000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // ==================== /users/{userId} ====================
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'avatar', 'preferredColor',
+                         'coins', 'xp', 'gamesPlayed', 'ludoWins', 'saanpWins',
+                         'tokensCaptured', 'soundEnabled', 'hapticsEnabled',
+                         'dailySpinsLeft', 'lastSpinDay', 'lastChestClaimDay',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'avatar', 'preferredColor',
+                         'coins', 'xp', 'gamesPlayed', 'ludoWins', 'saanpWins',
+                         'tokensCaptured', 'soundEnabled', 'hapticsEnabled',
+                         'dailySpinsLeft', 'lastSpinDay', 'lastChestClaimDay',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action: Update Profile & Preferences
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'displayName', 'avatar', 'preferredColor',
+                           'soundEnabled', 'hapticsEnabled', 'updatedAt'
+                         ]) ||
+                         // Action: Record Daily Spin / Bonus Chest Reward
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'coins', 'xp', 'dailySpinsLeft', 'lastSpinDay',
+                           'lastChestClaimDay', 'updatedAt'
+                         ]) ||
+                         // Action: Record Match Stake or Match Completion
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'coins', 'xp', 'gamesPlayed', 'ludoWins',
+                           'saanpWins', 'tokensCaptured', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      // ==================== /users/{userId}/match_history/{matchId} ====================
+      match /match_history/{matchId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(matchId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(matchId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll([
+                           'userId', 'mode', 'playerColor', 'won',
+                           'winnerName', 'coinsDelta', 'captures', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'mode', 'playerColor', 'won',
+                           'winnerName', 'coinsDelta', 'captures', 'createdAt'
+                         ]) &&
+                         isValidMatchRecord(incoming());
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(matchId) && request.auth.uid == userId;
+      }
+    }
+
+    // ==================== /leaderboard/{userId} ====================
+    match /leaderboard/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) &&
+                    (request.auth.uid == userId || (resource != null && existing().visibility == 'PUBLIC'));
+      allow list: if isSignedIn() && resource.data.visibility == 'PUBLIC';
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll([
+                         'userId', 'visibility', 'displayName', 'avatar',
+                         'preferredColor', 'level', 'totalWins', 'coins',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'visibility', 'displayName', 'avatar',
+                         'preferredColor', 'level', 'totalWins', 'coins',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidLeaderboardEntry(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidLeaderboardEntry(incoming()) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().visibility == existing().visibility &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'avatar', 'preferredColor',
+                         'level', 'totalWins', 'coins', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+  }
+}

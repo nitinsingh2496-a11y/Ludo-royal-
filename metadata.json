@@ -1,0 +1,6 @@
+{
+  "name": "Ludo Royal",
+  "description": "Royal Ludo and Saanp Seedhi board game with Pass & Play, AI opponents, real-time online multiplayer, daily spin wheel, and global leaderboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

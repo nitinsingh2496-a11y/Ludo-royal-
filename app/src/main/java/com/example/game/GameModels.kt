@@ -1,0 +1,97 @@
+package com.example.game
+
+import androidx.compose.ui.graphics.Color
+import com.example.ui.theme.LudoBlue
+import com.example.ui.theme.LudoBlueDark
+import com.example.ui.theme.LudoBlueLight
+import com.example.ui.theme.LudoBlueSoft
+import com.example.ui.theme.LudoGreen
+import com.example.ui.theme.LudoGreenDark
+import com.example.ui.theme.LudoGreenLight
+import com.example.ui.theme.LudoGreenSoft
+import com.example.ui.theme.LudoRed
+import com.example.ui.theme.LudoRedDark
+import com.example.ui.theme.LudoRedLight
+import com.example.ui.theme.LudoRedSoft
+import com.example.ui.theme.LudoYellow
+import com.example.ui.theme.LudoYellowDark
+import com.example.ui.theme.LudoYellowLight
+import com.example.ui.theme.LudoYellowSoft
+
+enum class PlayerColor(
+    val label: String,
+    val primary: Color,
+    val light: Color,
+    val dark: Color,
+    val softBg: Color
+) {
+    RED("Red", LudoRed, LudoRedLight, LudoRedDark, LudoRedSoft),
+    GREEN("Green", LudoGreen, LudoGreenLight, LudoGreenDark, LudoGreenSoft),
+    YELLOW("Yellow", LudoYellow, LudoYellowLight, LudoYellowDark, LudoYellowSoft),
+    BLUE("Blue", LudoBlue, LudoBlueLight, LudoBlueDark, LudoBlueSoft)
+}
+
+enum class GameModeType(
+    val title: String,
+    val subtitle: String,
+    val isSaanpSeedhi: Boolean = false,
+    val isQuickBlitz: Boolean = false,
+    val defaultVsAi: Boolean = false
+) {
+    PASS_AND_PLAY(
+        title = "Pass & Play",
+        subtitle = "Local Multiplayer on 1 Device"
+    ),
+    SAANP_SEEDHI(
+        title = "Saanp Seedhi",
+        subtitle = "Climb Ladders & Dodge Snakes!",
+        isSaanpSeedhi = true
+    ),
+    VS_COMPUTER(
+        title = "vs Computer",
+        subtitle = "Challenge Smart Royal AI Bots",
+        defaultVsAi = true
+    ),
+    ROYAL_ARENA(
+        title = "Royal Arena",
+        subtitle = "Fast 2-Token Blitz for Coin Pots",
+        isQuickBlitz = true,
+        defaultVsAi = true
+    )
+}
+
+enum class AiDifficulty(val label: String) {
+    CASUAL("Casual"),
+    ROYAL("Royal AI"),
+    MASTER("Grandmaster")
+}
+
+data class PlayerSlotConfig(
+    val color: PlayerColor,
+    val name: String,
+    val avatar: String,
+    val isAi: Boolean
+)
+
+data class MatchConfig(
+    val mode: GameModeType,
+    val players: List<PlayerSlotConfig>,
+    val aiDifficulty: AiDifficulty = AiDifficulty.ROYAL,
+    val entryStakeCoins: Int = 0,
+    val prizeCoins: Int = 500,
+    val tokensToWin: Int = 4,
+    val startWithOneOut: Boolean = false,
+    val openOnOne: Boolean = false
+)
+
+data class ReactionEvent(
+    val id: Long,
+    val playerColor: PlayerColor,
+    val emoji: String
+)
+
+sealed interface ScreenDestination {
+    data object Home : ScreenDestination
+    data class LudoGame(val config: MatchConfig, val matchId: Long = System.nanoTime()) : ScreenDestination
+    data class SaanpSeedhiGame(val config: MatchConfig, val matchId: Long = System.nanoTime()) : ScreenDestination
+}

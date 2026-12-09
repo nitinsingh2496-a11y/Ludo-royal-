@@ -1,0 +1,230 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Ludo Royal player profile, treasury balance, preferences, and career stats.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Player display name (1 to 20 characters)."
+        },
+        "avatar": {
+          "type": "string",
+          "description": "Player emoji avatar."
+        },
+        "preferredColor": {
+          "type": "string",
+          "enum": ["RED", "GREEN", "YELLOW", "BLUE"],
+          "description": "Player's preferred pawn color."
+        },
+        "coins": {
+          "type": "integer",
+          "description": "Royal Treasury coin balance."
+        },
+        "xp": {
+          "type": "integer",
+          "description": "Total experience points used to calculate level and rank."
+        },
+        "gamesPlayed": {
+          "type": "integer",
+          "description": "Total completed matches."
+        },
+        "ludoWins": {
+          "type": "integer",
+          "description": "Total Ludo wins."
+        },
+        "saanpWins": {
+          "type": "integer",
+          "description": "Total Saanp Seedhi wins."
+        },
+        "tokensCaptured": {
+          "type": "integer",
+          "description": "Total opponent tokens captured in Ludo."
+        },
+        "soundEnabled": {
+          "type": "boolean",
+          "description": "Whether game sound effects are enabled."
+        },
+        "hapticsEnabled": {
+          "type": "boolean",
+          "description": "Whether haptic feedback is enabled."
+        },
+        "dailySpinsLeft": {
+          "type": "integer",
+          "description": "Remaining free daily fortune spins (0 to 3)."
+        },
+        "lastSpinDay": {
+          "type": "integer",
+          "description": "Epoch day of the most recent fortune wheel spin."
+        },
+        "lastChestClaimDay": {
+          "type": "integer",
+          "description": "Epoch day of the most recent daily bonus chest claim."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "avatar",
+        "preferredColor",
+        "coins",
+        "xp",
+        "gamesPlayed",
+        "ludoWins",
+        "saanpWins",
+        "tokensCaptured",
+        "soundEnabled",
+        "hapticsEnabled",
+        "dailySpinsLeft",
+        "lastSpinDay",
+        "lastChestClaimDay",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MatchRecord": {
+      "title": "MatchRecord",
+      "description": "Immutable completed match history record scoped under a user's subcollection.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["PASS_AND_PLAY", "SAANP_SEEDHI", "VS_COMPUTER", "ROYAL_ARENA"],
+          "description": "Game mode played."
+        },
+        "playerColor": {
+          "type": "string",
+          "enum": ["RED", "GREEN", "YELLOW", "BLUE"],
+          "description": "Color selected by the primary player."
+        },
+        "won": {
+          "type": "boolean",
+          "description": "Whether the player won the match."
+        },
+        "winnerName": {
+          "type": "string",
+          "description": "Display name of the match winner."
+        },
+        "coinsDelta": {
+          "type": "integer",
+          "description": "Net coins earned or staked in the match."
+        },
+        "captures": {
+          "type": "integer",
+          "description": "Number of opponent pawns captured during the match."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when match completed (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "mode",
+        "playerColor",
+        "won",
+        "winnerName",
+        "coinsDelta",
+        "captures",
+        "createdAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public non-PII Royal Leaderboard standing for signed-in players.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["PUBLIC"],
+          "description": "Explicit visibility flag enforced by security rules."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Public player display name (1 to 20 characters)."
+        },
+        "avatar": {
+          "type": "string",
+          "description": "Public player emoji avatar."
+        },
+        "preferredColor": {
+          "type": "string",
+          "enum": ["RED", "GREEN", "YELLOW", "BLUE"],
+          "description": "Player's signature pawn color."
+        },
+        "level": {
+          "type": "integer",
+          "description": "Current player level."
+        },
+        "totalWins": {
+          "type": "integer",
+          "description": "Total Ludo and Saanp Seedhi wins."
+        },
+        "coins": {
+          "type": "integer",
+          "description": "Current Royal Treasury coin balance."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when entry was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when entry was updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "visibility",
+        "displayName",
+        "avatar",
+        "preferredColor",
+        "level",
+        "totalWins",
+        "coins",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private owner-only Ludo Royal player profile, treasury, and preferences."
+    },
+    "/users/{userId}/match_history/{matchId}": {
+      "schema": { "$ref": "#/entities/MatchRecord" },
+      "description": "User-scoped immutable match history records."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public non-PII Royal Leaderboard standings readable by signed-in users and writable only by the owner."
+    }
+  }
+}
