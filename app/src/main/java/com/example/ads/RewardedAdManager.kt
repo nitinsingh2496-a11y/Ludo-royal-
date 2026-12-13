@@ -22,9 +22,14 @@ import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
 import java.lang.ref.WeakReference
 import java.security.MessageDigest
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Manages loading and displaying Google AdMob Rewarded Ads for Ludo Royal.
@@ -43,6 +48,7 @@ object RewardedAdManager {
         get() = if (BuildConfig.DEBUG) DEBUG_TEST_REWARDED_AD_UNIT_ID else PROD_REWARDED_AD_UNIT_ID
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private var isInitialized = false
     private var isInitializing = false
@@ -110,31 +116,41 @@ object RewardedAdManager {
             if (isInitializing) return@post
 
             isInitializing = true
-            try {
-                if (BuildConfig.DEBUG) {
-                    val testIds = computeDebugTestDeviceIds(appContext)
-                    val requestConfig = RequestConfiguration.Builder()
-                        .setTestDeviceIds(testIds)
-                        .build()
-                    MobileAds.setRequestConfiguration(requestConfig)
-                }
+            ioScope.launch {
+                try {
+                    // Pre-create Chromium WebView code cache directories to avoid cold-start cache errors
+                    runCatching {
+                        File(appContext.cacheDir, "WebView/Default/HTTP Cache/Code Cache/js").mkdirs()
+                        File(appContext.cacheDir, "WebView/Default/HTTP Cache/Code Cache/wasm").mkdirs()
+                    }
 
-                MobileAds.initialize(appContext) { initStatus ->
+                    if (BuildConfig.DEBUG) {
+                        val testIds = computeDebugTestDeviceIds(appContext)
+                        val requestConfig = RequestConfiguration.Builder()
+                            .setTestDeviceIds(testIds)
+                            .build()
+                        MobileAds.setRequestConfiguration(requestConfig)
+                    }
+
+                    MobileAds.initialize(appContext) { initStatus ->
+                        mainHandler.post {
+                            isInitialized = true
+                            isInitializing = false
+                            Log.d(TAG, "MobileAds initialized (debug=${BuildConfig.DEBUG}): ${initStatus.adapterStatusMap.keys}")
+                            val callbacks = pendingInitCallbacks.toList()
+                            pendingInitCallbacks.clear()
+                            callbacks.forEach { it() }
+                        }
+                    }
+                } catch (e: Exception) {
                     mainHandler.post {
-                        isInitialized = true
                         isInitializing = false
-                        Log.d(TAG, "MobileAds initialized (debug=${BuildConfig.DEBUG}): ${initStatus.adapterStatusMap.keys}")
+                        Log.e(TAG, "MobileAds.initialize threw exception: ${e.message}", e)
                         val callbacks = pendingInitCallbacks.toList()
                         pendingInitCallbacks.clear()
                         callbacks.forEach { it() }
                     }
                 }
-            } catch (e: Exception) {
-                isInitializing = false
-                Log.e(TAG, "MobileAds.initialize threw exception: ${e.message}", e)
-                val callbacks = pendingInitCallbacks.toList()
-                pendingInitCallbacks.clear()
-                callbacks.forEach { it() }
             }
         }
     }
