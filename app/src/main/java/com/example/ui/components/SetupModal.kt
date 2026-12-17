@@ -98,6 +98,7 @@ fun GameSetupModal(
     onStartMatch: (MatchConfig) -> Unit
 ) {
     var playerCount by remember(mode) { mutableIntStateOf(if (mode == GameModeType.ROYAL_ARENA) 4 else 2) }
+    var isTeamBattle by remember(mode) { mutableStateOf(false) }
     var playAgainstAi by remember(mode) { mutableStateOf(mode.defaultVsAi) }
     var difficulty by remember { mutableStateOf(AiDifficulty.ROYAL) }
     var selectedStake by remember(mode) { mutableIntStateOf(if (mode == GameModeType.ROYAL_ARENA) 500 else 0) }
@@ -307,11 +308,42 @@ fun GameSetupModal(
                             selected = playerCount == count,
                             onClick = {
                                 playerCount = count
+                                if (count != 4) isTeamBattle = false
                                 applyPrimaryColor(primaryColor, count)
                             },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("select_${count}p")
+                        )
+                    }
+                }
+
+                // 2v2 Team Battle Toggle (4-Player Ludo modes)
+                if (!mode.isSaanpSeedhi && playerCount == 4) {
+                    Text(
+                        text = "Match Format",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextWhite
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        SetupChip(
+                            label = "Free-for-All",
+                            selected = !isTeamBattle,
+                            onClick = { isTeamBattle = false },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("select_format_ffa")
+                        )
+                        SetupChip(
+                            label = "🤝 2v2 Teams",
+                            selected = isTeamBattle,
+                            onClick = { isTeamBattle = true },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("select_format_team")
                         )
                     }
                 }
@@ -466,8 +498,13 @@ fun GameSetupModal(
                                 )
                             }
 
+                            val teamBadge = if (!mode.isSaanpSeedhi && playerCount == 4 && isTeamBattle) {
+                                if (idx % 2 == 0) " • TEAM A" else " • TEAM B"
+                            } else {
+                                ""
+                            }
                             Text(
-                                text = if (isBot) "${color.label.uppercase()} AI" else color.label.uppercase(),
+                                text = (if (isBot) "${color.label.uppercase()} AI" else color.label.uppercase()) + teamBadge,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = color.light,
                                 modifier = Modifier
@@ -503,7 +540,8 @@ fun GameSetupModal(
                                 prizeCoins = prizePot,
                                 tokensToWin = if (mode.isQuickBlitz) 2 else 4,
                                 startWithOneOut = !mode.isSaanpSeedhi && pawnOpenRule == PawnOpenRule.ONE_PIECE_OPEN,
-                                openOnOne = !mode.isSaanpSeedhi && pawnOpenRule == PawnOpenRule.ONE_AND_SIX
+                                openOnOne = !mode.isSaanpSeedhi && pawnOpenRule == PawnOpenRule.ONE_AND_SIX,
+                                isTeamMode = !mode.isSaanpSeedhi && playerCount == 4 && isTeamBattle
                             )
                         )
                     },

@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
@@ -161,20 +162,41 @@ fun SaanpSeedhiGameScreen(
                     )
                 }
 
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Text(
                         text = stringResource(R.string.mode_saanp_seedhi),
                         style = MaterialTheme.typography.titleLarge,
-                        color = GoldMid
+                        color = GoldMid,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "🐍 Dodge Snakes • 🪜 Climb to 100",
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextMuted
+                        color = TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
                 Row {
+                    IconButton(
+                        onClick = { viewModel.toggleFastMode() },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("saanp_turbo_toggle")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Bolt,
+                            contentDescription = stringResource(R.string.cd_turbo_mode),
+                            tint = if (state.isFastMode) GoldBright else TextWhite.copy(alpha = 0.6f)
+                        )
+                    }
                     IconButton(onClick = onToggleSound, modifier = Modifier.size(48.dp)) {
                         Icon(
                             imageVector = if (soundEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,

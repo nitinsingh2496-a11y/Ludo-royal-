@@ -34,7 +34,8 @@ data class SaanpUiState(
     val statusBanner: String = "Roll to race to 100!",
     val eventCallout: String? = null,
     val winner: PlayerSlotConfig? = null,
-    val reactions: List<ReactionEvent> = emptyList()
+    val reactions: List<ReactionEvent> = emptyList(),
+    val isFastMode: Boolean = false
 ) {
     val activePlayer: SaanpPlayerState get() = players[currentTurnIndex]
 }
@@ -64,10 +65,18 @@ class SaanpSeedhiViewModel(
         )
     }
 
+    private fun pace(normalMs: Long): Long =
+        if (_state.value.isFastMode) (normalMs / 2L).coerceAtLeast(25L) else normalMs
+
+    fun toggleFastMode() {
+        _state.update { it.copy(isFastMode = !it.isFastMode) }
+    }
+
     fun restartMatch() {
         turnJob?.cancel()
         rewardRecorded = false
-        _state.value = createInitialState(initialConfig)
+        val keepFast = _state.value.isFastMode
+        _state.value = createInitialState(initialConfig).copy(isFastMode = keepFast)
         maybeTriggerAiTurn()
     }
 
@@ -104,9 +113,9 @@ class SaanpSeedhiViewModel(
             }
             soundManager.playDiceRoll()
 
-            repeat(7) {
+            repeat(if (_state.value.isFastMode) 5 else 7) {
                 _state.update { st -> st.copy(diceValue = Random.nextInt(1, 7)) }
-                delay(55)
+                delay(pace(55))
             }
 
             val rolled = Random.nextInt(1, 7)
@@ -128,7 +137,7 @@ class SaanpSeedhiViewModel(
                         statusBanner = "${active.config.name} needs an exact $needed to reach 100!"
                     )
                 }
-                delay(750)
+                delay(pace(750))
                 advanceTurn()
                 return@launch
             }
@@ -137,7 +146,7 @@ class SaanpSeedhiViewModel(
             for (stepTile in (currentTile + 1)..targetTile) {
                 updatePlayerTile(_state.value.currentTurnIndex, stepTile)
                 soundManager.playPawnStep()
-                delay(145)
+                delay(pace(145))
             }
 
             var finalTile = targetTile
@@ -153,10 +162,10 @@ class SaanpSeedhiViewModel(
                         statusBanner = "${active.config.name} climbed a ladder to $ladderEnd!"
                     )
                 }
-                delay(320)
+                delay(pace(320))
                 finalTile = ladderEnd
                 updatePlayerTile(_state.value.currentTurnIndex, finalTile)
-                delay(480)
+                delay(pace(480))
             } else {
                 // Check Snake
                 val snakeTail = SaanpSeedhiEngine.snakeMap[finalTile]
@@ -169,10 +178,10 @@ class SaanpSeedhiViewModel(
                             statusBanner = "Oh no! ${active.config.name} slid down to $snakeTail!"
                         )
                     }
-                    delay(320)
+                    delay(pace(320))
                     finalTile = snakeTail
                     updatePlayerTile(_state.value.currentTurnIndex, finalTile)
-                    delay(480)
+                    delay(pace(480))
                 }
             }
 
@@ -245,7 +254,7 @@ class SaanpSeedhiViewModel(
         if (cur.phase == SaanpPhase.WAITING_FOR_ROLL && cur.activePlayer.config.isAi) {
             turnJob?.cancel()
             turnJob = viewModelScope.launch {
-                delay(600)
+                delay(pace(600))
                 executeRoll()
             }
         }

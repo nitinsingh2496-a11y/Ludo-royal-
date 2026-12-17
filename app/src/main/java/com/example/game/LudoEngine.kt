@@ -155,28 +155,31 @@ object LudoEngine {
     fun findCaptures(
         allTokens: List<LudoToken>,
         moverColor: PlayerColor,
-        newProgress: Int
+        newProgress: Int,
+        isTeammate: (PlayerColor, PlayerColor) -> Boolean = { a, b -> a == b }
     ): List<LudoToken> {
         val landingTrack = globalTrackIndex(moverColor, newProgress) ?: return emptyList()
         if (landingTrack in safeTrackIndices) return emptyList()
         return allTokens.filter { other ->
-            other.color != moverColor &&
+            !isTeammate(other.color, moverColor) &&
                 other.isOnMainTrack &&
                 globalTrackIndex(other.color, other.progress) == landingTrack
         }
     }
 
     /**
-     * Heuristic AI move selector supporting Casual, Royal AI, and Grandmaster levels.
+     * Heuristic AI move selector supporting Casual, Royal AI, Grandmaster, and 2v2 Team Battle.
      */
     fun chooseBestAiMove(
         allTokens: List<LudoToken>,
         aiColor: PlayerColor,
         diceValue: Int,
         difficulty: AiDifficulty,
-        openOnOne: Boolean = false
+        openOnOne: Boolean = false,
+        controllingColor: PlayerColor = aiColor,
+        isTeammate: (PlayerColor, PlayerColor) -> Boolean = { a, b -> a == b }
     ): LudoToken? {
-        val movable = getMovableTokens(allTokens, aiColor, diceValue, openOnOne)
+        val movable = getMovableTokens(allTokens, controllingColor, diceValue, openOnOne)
         if (movable.isEmpty()) return null
         if (movable.size == 1) return movable.first()
         if (difficulty == AiDifficulty.CASUAL && Random.nextFloat() < 0.35f) {
@@ -193,7 +196,7 @@ object LudoEngine {
             }
 
             // 2. Capturing an opponent token
-            val captures = findCaptures(allTokens, aiColor, nextProg)
+            val captures = findCaptures(allTokens, controllingColor, nextProg, isTeammate)
             if (captures.isNotEmpty()) {
                 val maxVictimProgress = captures.maxOf { it.progress }
                 score += 100.0 + maxVictimProgress * 1.2
@@ -210,15 +213,15 @@ object LudoEngine {
             }
 
             // 5. Landing on a Safe Star square
-            val nextGlobal = globalTrackIndex(aiColor, nextProg)
+            val nextGlobal = globalTrackIndex(controllingColor, nextProg)
             if (nextGlobal != null && nextGlobal in safeTrackIndices) {
                 score += 42.0
             }
 
             // 6. Threat assessment (Royal & Grandmaster)
             if (difficulty != AiDifficulty.CASUAL) {
-                val currentThreat = threatScore(allTokens, aiColor, token.progress)
-                val nextThreat = threatScore(allTokens, aiColor, nextProg)
+                val currentThreat = threatScore(allTokens, controllingColor, token.progress, isTeammate)
+                val nextThreat = threatScore(allTokens, controllingColor, nextProg, isTeammate)
                 // Escaping danger is great; walking into danger is penalized
                 score += (currentThreat - nextThreat) * (if (difficulty == AiDifficulty.MASTER) 32.0 else 20.0)
             }
@@ -234,14 +237,19 @@ object LudoEngine {
         return scored.maxByOrNull { it.second }?.first ?: movable.first()
     }
 
-    private fun threatScore(allTokens: List<LudoToken>, color: PlayerColor, progress: Int): Int {
+    private fun threatScore(
+        allTokens: List<LudoToken>,
+        color: PlayerColor,
+        progress: Int,
+        isTeammate: (PlayerColor, PlayerColor) -> Boolean
+    ): Int {
         if (progress !in 0..50) return 0
         val myTrack = globalTrackIndex(color, progress) ?: return 0
         if (myTrack in safeTrackIndices) return 0
 
         var threats = 0
         for (other in allTokens) {
-            if (other.color == color || !other.isOnMainTrack) continue
+            if (isTeammate(other.color, color) || !other.isOnMainTrack) continue
             val oppTrack = globalTrackIndex(other.color, other.progress) ?: continue
             val distBehind = (myTrack - oppTrack + MAIN_TRACK_LENGTH) % MAIN_TRACK_LENGTH
             if (distBehind in 1..6) {

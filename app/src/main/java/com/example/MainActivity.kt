@@ -42,6 +42,7 @@ import com.example.game.ScreenDestination
 import com.example.ui.components.DailySpinModal
 import com.example.ui.components.GameSetupModal
 import com.example.ui.components.LeaderboardModal
+import com.example.ui.components.RoyalQuestsModal
 import com.example.ui.components.RoyalShopModal
 import com.example.ui.components.SettingsProfileModal
 import com.example.ui.screens.HomeScreen
@@ -106,6 +107,7 @@ private fun LudoRoyalRoot() {
     val screen by appViewModel.screen.collectAsStateWithLifecycle()
     val overlay by appViewModel.overlay.collectAsStateWithLifecycle()
     val shopInventory by appViewModel.shopInventory.collectAsStateWithLifecycle()
+    val questsState by appViewModel.questsState.collectAsStateWithLifecycle()
     val levelUpEvent by appViewModel.levelUpEvent.collectAsStateWithLifecycle()
     val isAdLoading by RewardedAdManager.isLoadingAd.collectAsStateWithLifecycle()
 
@@ -157,11 +159,13 @@ private fun LudoRoyalRoot() {
                     profile = profile,
                     authState = authState,
                     currentEpochDay = appViewModel.currentEpochDay(),
+                    claimableQuestsCount = questsState.claimableCount,
                     snackbarMessage = overlay.snackbarMessage,
                     isAdLoading = isAdLoading,
                     onClearSnackbar = { appViewModel.clearSnackbar() },
                     onSelectMode = { appViewModel.openSetup(it) },
                     onOpenDailySpin = { appViewModel.openDailySpin() },
+                    onOpenQuests = { appViewModel.openQuests() },
                     onOpenSettings = { appViewModel.openSettings() },
                     onOpenLeaderboard = { appViewModel.openLeaderboard() },
                     onOpenShop = { appViewModel.openShop() },
@@ -332,6 +336,15 @@ private fun LudoRoyalRoot() {
             onSelectPawn = { appViewModel.buyOrEquipPawnStyle(it) },
             onSelectAvatar = { appViewModel.buyOrEquipAvatar(it) },
             onWatchAdForCoins = { showRewardedAdForCoins(500, "Shop Coins Ad") }
+        )
+    }
+
+    if (overlay.showQuests) {
+        RoyalQuestsModal(
+            questsState = questsState,
+            onDismiss = { appViewModel.dismissQuests() },
+            onClaimStreak = { appViewModel.claimDailyStreak() },
+            onClaimQuest = { appViewModel.claimDailyQuest(it) }
         )
     }
 

@@ -81,8 +81,30 @@ data class MatchConfig(
     val prizeCoins: Int = 500,
     val tokensToWin: Int = 4,
     val startWithOneOut: Boolean = false,
-    val openOnOne: Boolean = false
-)
+    val openOnOne: Boolean = false,
+    val isTeamMode: Boolean = false
+) {
+    /** In 2v2 Team Mode (4 players), opposite corners (0 & 2) vs (1 & 3) are teammates. */
+    fun areTeammates(a: PlayerColor, b: PlayerColor): Boolean {
+        if (!isTeamMode || players.size != 4) return false
+        val idxA = players.indexOfFirst { it.color == a }
+        val idxB = players.indexOfFirst { it.color == b }
+        if (idxA == -1 || idxB == -1) return false
+        return (idxA % 2) == (idxB % 2)
+    }
+
+    fun partnerColor(color: PlayerColor): PlayerColor? {
+        if (!isTeamMode || players.size != 4) return null
+        val idx = players.indexOfFirst { it.color == color }
+        if (idx == -1) return null
+        return players[(idx + 2) % 4].color
+    }
+
+    fun teamIndex(color: PlayerColor): Int {
+        val idx = players.indexOfFirst { it.color == color }
+        return if (idx == -1) 0 else idx % 2
+    }
+}
 
 data class ReactionEvent(
     val id: Long,

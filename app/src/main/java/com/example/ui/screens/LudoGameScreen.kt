@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
@@ -177,26 +178,48 @@ fun LudoGameScreen(
                     )
                 }
 
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Text(
                         text = state.config.mode.title,
                         style = MaterialTheme.typography.titleLarge,
-                        color = GoldMid
+                        color = GoldMid,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    val ruleLabel = when {
+                    val baseRule = when {
                         state.config.openOnOne -> "1 & 6 Open"
                         state.config.startWithOneOut -> "1 Piece Open"
                         state.config.tokensToWin == 2 -> "Quick Blitz"
                         else -> "Classic Ludo"
                     }
+                    val ruleLabel = if (state.config.isTeamMode) "2v2 Team • $baseRule" else baseRule
                     Text(
                         text = "$ruleLabel • Prize 🪙 ${formatCoins(state.config.prizeCoins)}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextMuted
+                        color = TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
                 Row {
+                    IconButton(
+                        onClick = { viewModel.toggleFastMode() },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("ludo_turbo_toggle")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Bolt,
+                            contentDescription = stringResource(R.string.cd_turbo_mode),
+                            tint = if (state.isFastMode) GoldBright else TextWhite.copy(alpha = 0.6f)
+                        )
+                    }
                     IconButton(onClick = onToggleSound, modifier = Modifier.size(48.dp)) {
                         Icon(
                             imageVector = if (soundEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
@@ -350,12 +373,22 @@ fun LudoGameScreen(
             modifier = Modifier.fillMaxSize()
         ) {
             state.winner?.let { champion ->
+                val isTeam = state.config.isTeamMode && state.config.players.size == 4
+                val partnerColor = state.config.partnerColor(champion.color)
+                val partner = partnerColor?.let { pc -> state.config.players.firstOrNull { it.color == pc } }
+                val championTitle = if (isTeam && partner != null) {
+                    val teamNum = state.config.teamIndex(champion.color) + 1
+                    "Team $teamNum (${champion.name} & ${partner.name})"
+                } else {
+                    champion.name
+                }
+                val wonCoins = if (state.humanTeamWon || !champion.isAi) state.config.prizeCoins else 0
                 VictoryOverlay(
-                    championName = champion.name,
+                    championName = championTitle,
                     championAvatar = champion.avatar,
                     accentColor = champion.color.primary,
-                    prizeCoins = if (!champion.isAi) state.config.prizeCoins else 0,
-                    subtitle = if (!champion.isAi) "You conquered the Royal Ludo Board!"
+                    prizeCoins = wonCoins,
+                    subtitle = state.winnerSubtitle ?: if (!champion.isAi) "You conquered the Royal Ludo Board!"
                     else "${champion.name} claimed the crown this round.",
                     isAdLoading = isAdLoading,
                     onWatchAdBonusCoins = onWatchAdBonusCoins,
@@ -437,7 +470,10 @@ private fun PlayerCornerBadge(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     repeat(state.config.tokensToWin) { i ->
                         Box(
                             modifier = Modifier
@@ -446,6 +482,18 @@ private fun PlayerCornerBadge(
                                 .background(
                                     if (i < finished) GoldMid else Color.White.copy(alpha = 0.25f)
                                 )
+                        )
+                    }
+                    if (state.config.isTeamMode && state.config.players.size == 4) {
+                        val teamLabel = if (state.config.teamIndex(slot.color) == 0) "TEAM A" else "TEAM B"
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Text(
+                            text = teamLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            ),
+                            color = GoldBright
                         )
                     }
                 }

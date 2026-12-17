@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SmartToy
@@ -105,11 +106,13 @@ fun HomeScreen(
     profile: PlayerProfile,
     authState: AuthUiState,
     currentEpochDay: Long,
+    claimableQuestsCount: Int,
     snackbarMessage: String?,
     isAdLoading: Boolean,
     onClearSnackbar: () -> Unit,
     onSelectMode: (GameModeType) -> Unit,
     onOpenDailySpin: () -> Unit,
+    onOpenQuests: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenLeaderboard: () -> Unit,
     onOpenShop: () -> Unit,
@@ -428,6 +431,79 @@ fun HomeScreen(
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
+
+                    // Daily Quests & 7-Day Royal Streak Card
+                    GlassPanel(
+                        cornerRadius = 18.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp)
+                            .testTag("home_open_royal_quests")
+                            .clickable(onClick = onOpenQuests)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(Brush.linearGradient(listOf(SpinAmberLight, SpinAmberDark)))
+                                        .border(1.5.dp, Color.White, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.LocalFireDepartment,
+                                        contentDescription = stringResource(R.string.cd_royal_quests),
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        text = stringResource(R.string.royal_quests_title),
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        ),
+                                        color = GoldBright
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.royal_quests_subtitle),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = if (claimableQuestsCount > 0) "$claimableQuestsCount CLAIM!" else "GO ›",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = if (claimableQuestsCount > 0) Color.White else RoyalBgEdge,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (claimableQuestsCount > 0) {
+                                            Brush.horizontalGradient(listOf(LudoGreenLight, LudoGreenDark))
+                                        } else {
+                                            Brush.horizontalGradient(listOf(GoldBright, GoldMid))
+                                        }
+                                    )
+                                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
 
                     // Royal Shop Card — Spend Collected Coins on Dice, Boards, Pawns & Avatars
                     GlassPanel(

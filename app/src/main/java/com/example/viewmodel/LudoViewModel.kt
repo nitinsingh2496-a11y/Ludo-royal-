@@ -36,12 +36,22 @@ data class LudoUiState(
     val movableTokenKeys: Set<Pair<PlayerColor, Int>> = emptySet(),
     val statusBanner: String = "Roll the Royal Dice!",
     val winner: PlayerSlotConfig? = null,
+    val winnerSubtitle: String? = null,
+    val humanTeamWon: Boolean = false,
     val totalHumanCaptures: Int = 0,
     val reactions: List<ReactionEvent> = emptyList(),
-    val turnCount: Int = 1
+    val turnCount: Int = 1,
+    val isFastMode: Boolean = false
 ) {
     val activePlayer: PlayerSlotConfig get() = config.players[currentTurnIndex]
     fun finishedCount(color: PlayerColor): Int = tokens.count { it.color == color && it.isFinished }
+
+    /** Color actually moving on this turn (in 2v2 Team mode, a finished player helps move their partner!). */
+    fun controllingColorFor(color: PlayerColor): PlayerColor {
+        if (finishedCount(color) < config.tokensToWin) return color
+        val partner = config.partnerColor(color)
+        return if (partner != null && finishedCount(partner) < config.tokensToWin) partner else color
+    }
 }
 
 class LudoViewModel(
@@ -60,25 +70,34 @@ class LudoViewModel(
         maybeTriggerAiTurn()
     }
 
+    private fun pace(normalMs: Long): Long =
+        if (_state.value.isFastMode) (normalMs / 2L).coerceAtLeast(25L) else normalMs
+
+    fun toggleFastMode() {
+        _state.update { it.copy(isFastMode = !it.isFastMode) }
+    }
+
     private fun createInitialState(config: MatchConfig): LudoUiState {
         val tokens = config.players.flatMap { slot ->
-            (0..3).map { idx ->
+            (0 until config.tokensToWin).map { idx ->
                 val startProgress = if (config.startWithOneOut && idx == 0) 0 else -1
                 LudoToken(color = slot.color, tokenIndex = idx, progress = startProgress)
             }
         }
         val firstName = config.players.first().name
+        val modeNote = if (config.isTeamMode) "2v2 Team Battle! " else ""
         return LudoUiState(
             config = config,
             tokens = tokens,
-            statusBanner = "$firstName's turn — Tap dice to roll!"
+            statusBanner = "${modeNote}$firstName's turn — Tap dice to roll!"
         )
     }
 
     fun restartMatch() {
         turnJob?.cancel()
         rewardRecorded = false
-        _state.value = createInitialState(initialConfig)
+        val keepFast = _state.value.isFastMode
+        _state.value = createInitialState(initialConfig).copy(isFastMode = keepFast)
         maybeTriggerAiTurn()
     }
 
@@ -107,25 +126,32 @@ class LudoViewModel(
         turnJob?.cancel()
         turnJob = viewModelScope.launch {
             val active = _state.value.activePlayer
+            val moveColor = _state.value.controllingColorFor(active.color)
+            val helpingPartner = moveColor != active.color
+
             _state.update {
                 it.copy(
                     phase = TurnPhase.ROLLING,
                     movableTokenKeys = emptySet(),
-                    statusBanner = "${active.name} is rolling..."
+                    statusBanner = if (helpingPartner) {
+                        "${active.name} rolling for partner ${moveColor.label}..."
+                    } else {
+                        "${active.name} is rolling..."
+                    }
                 )
             }
             soundManager.playDiceRoll()
 
             // Crisp animated tumble through faces
-            repeat(7) {
+            repeat(if (_state.value.isFastMode) 5 else 7) {
                 _state.update { st -> st.copy(diceValue = Random.nextInt(1, 7)) }
-                delay(55)
+                delay(pace(55))
             }
 
-            // Slight helpful bias early when all 4 tokens are stuck in yard so matches feel snappy
+            // Slight helpful bias early when all tokens are stuck in yard so matches feel snappy
             val currentTokens = _state.value.tokens
             val openOnOne = _state.value.config.openOnOne
-            val activeTokens = currentTokens.filter { it.color == active.color }
+            val activeTokens = currentTokens.filter { it.color == moveColor }
             val allInYard = activeTokens.all { it.isInYard }
             val rolled = if (allInYard && !openOnOne && Random.nextFloat() < 0.24f) 6 else Random.nextInt(1, 7)
 
@@ -139,12 +165,12 @@ class LudoViewModel(
                     )
                 }
                 emitReaction(active.color, "😱")
-                delay(900)
+                delay(pace(900))
                 advanceTurn()
                 return@launch
             }
 
-            val movable = LudoEngine.getMovableTokens(currentTokens, active.color, rolled, openOnOne)
+            val movable = LudoEngine.getMovableTokens(currentTokens, moveColor, rolled, openOnOne)
             if (movable.isEmpty()) {
                 _state.update {
                     it.copy(
@@ -153,12 +179,12 @@ class LudoViewModel(
                         statusBanner = "${active.name} rolled $rolled — No valid moves."
                     )
                 }
-                delay(750)
+                delay(pace(750))
                 advanceTurn()
                 return@launch
             }
 
-            // Check if all movable tokens have identical progress (e.g., 4 tokens in yard) -> auto move!
+            // Check if all movable tokens have identical progress (e.g., all in yard) -> auto move!
             val distinctProgresses = movable.map { it.progress }.distinct()
             val shouldAutoMove = movable.size == 1 || distinctProgresses.size == 1
 
@@ -172,13 +198,15 @@ class LudoViewModel(
                         statusBanner = "${active.name} rolled $rolled!"
                     )
                 }
-                delay(480)
+                delay(pace(480))
                 val choice = LudoEngine.chooseBestAiMove(
                     allTokens = _state.value.tokens,
                     aiColor = active.color,
                     diceValue = rolled,
                     difficulty = _state.value.config.aiDifficulty,
-                    openOnOne = openOnOne
+                    openOnOne = openOnOne,
+                    controllingColor = moveColor,
+                    isTeammate = { a, b -> _state.value.config.areTeammates(a, b) }
                 ) ?: movable.first()
                 performMove(choice, rolled)
             } else if (shouldAutoMove) {
@@ -190,7 +218,7 @@ class LudoViewModel(
                         statusBanner = "${active.name} rolled $rolled!"
                     )
                 }
-                delay(240)
+                delay(pace(240))
                 performMove(movable.first(), rolled)
             } else {
                 _state.update {
@@ -199,7 +227,11 @@ class LudoViewModel(
                         consecutiveSixes = newSixCount,
                         phase = TurnPhase.SELECTING_TOKEN,
                         movableTokenKeys = movable.map { t -> t.color to t.tokenIndex }.toSet(),
-                        statusBanner = "${active.name} rolled $rolled — Tap a glowing pawn!"
+                        statusBanner = if (helpingPartner) {
+                            "${active.name} rolled $rolled — Tap partner's glowing pawn!"
+                        } else {
+                            "${active.name} rolled $rolled — Tap a glowing pawn!"
+                        }
                     )
                 }
             }
@@ -229,17 +261,22 @@ class LudoViewModel(
         if (token.isInYard) {
             updateTokenProgress(token.color, token.tokenIndex, 0)
             soundManager.playPawnStep()
-            delay(220)
+            delay(pace(220))
         } else {
             for (step in (token.progress + 1)..finalProgress) {
                 updateTokenProgress(token.color, token.tokenIndex, step)
                 soundManager.playPawnStep()
-                delay(125)
+                delay(pace(125))
             }
         }
 
-        // Check captures
-        val captured = LudoEngine.findCaptures(_state.value.tokens, token.color, finalProgress)
+        // Check captures (teammates never capture each other in 2v2 mode!)
+        val captured = LudoEngine.findCaptures(
+            allTokens = _state.value.tokens,
+            moverColor = token.color,
+            newProgress = finalProgress,
+            isTeammate = { a, b -> _state.value.config.areTeammates(a, b) }
+        )
         var gotBonusTurn = (diceValue == 6)
 
         if (captured.isNotEmpty()) {
@@ -257,36 +294,68 @@ class LudoViewModel(
             }
             emitReaction(active.color, "🔥")
             emitReaction(captured.first().color, "😱")
-            delay(420)
+            delay(pace(420))
         }
 
         // Check Home Finish
         if (finalProgress == LudoEngine.FINISH_PROGRESS) {
             gotBonusTurn = true
             soundManager.playLadderClimb()
-            emitReaction(active.color, "👑")
-            val finishedNow = _state.value.finishedCount(active.color)
-            if (finishedNow >= _state.value.config.tokensToWin) {
+            emitReaction(token.color, "👑")
+
+            val cfg = _state.value.config
+            val finishedMover = _state.value.finishedCount(token.color) >= cfg.tokensToWin
+            val partnerColor = cfg.partnerColor(token.color)
+            val teamFinished = if (cfg.isTeamMode && partnerColor != null) {
+                finishedMover && _state.value.finishedCount(partnerColor) >= cfg.tokensToWin
+            } else {
+                finishedMover
+            }
+
+            if (teamFinished) {
                 soundManager.playVictory()
+                val teamPartners = if (cfg.isTeamMode) {
+                    val idx = cfg.teamIndex(token.color)
+                    listOfNotNull(cfg.players.getOrNull(idx), cfg.players.getOrNull(idx + 2))
+                } else {
+                    listOf(active)
+                }
+                val humanWon = teamPartners.any { !it.isAi }
+                val winnerTitle = if (cfg.isTeamMode && teamPartners.size == 2) {
+                    "${teamPartners[0].name} & ${teamPartners[1].name}"
+                } else {
+                    active.name
+                }
+                val winSub = if (cfg.isTeamMode) {
+                    if (humanWon) "Team Victory! You & your partner conquered the board!"
+                    else "$winnerTitle claimed the 2v2 Team Crown!"
+                } else {
+                    if (humanWon) "You conquered the Royal Ludo Board!"
+                    else "${active.name} claimed the crown this round."
+                }
                 _state.update {
                     it.copy(
                         phase = TurnPhase.GAME_OVER,
                         winner = active,
-                        statusBanner = "${active.name} is the Ludo Royal Champion!"
+                        winnerSubtitle = winSub,
+                        humanTeamWon = humanWon,
+                        statusBanner = "$winnerTitle won the match!"
                     )
                 }
                 if (!rewardRecorded) {
                     rewardRecorded = true
-                    val humanWon = !active.isAi
-                    val coinsEarned = if (humanWon) _state.value.config.prizeCoins else 0
-                    onMatchCompleted(humanWon, active.name, coinsEarned, _state.value.totalHumanCaptures)
+                    val coinsEarned = if (humanWon) cfg.prizeCoins else 0
+                    onMatchCompleted(humanWon, winnerTitle, coinsEarned, _state.value.totalHumanCaptures)
                 }
                 return
             } else {
-                _state.update {
-                    it.copy(statusBanner = "${active.name} brought a pawn HOME! Bonus roll!")
+                val msg = if (finishedMover && cfg.isTeamMode && partnerColor != null) {
+                    "${active.name} finished! Help partner ${partnerColor.label}!"
+                } else {
+                    "${active.name} brought a pawn HOME! Bonus roll!"
                 }
-                delay(380)
+                _state.update { it.copy(statusBanner = msg) }
+                delay(pace(380))
             }
         }
 
@@ -343,7 +412,7 @@ class LudoViewModel(
         if (current.phase == TurnPhase.WAITING_FOR_ROLL && current.activePlayer.isAi) {
             turnJob?.cancel()
             turnJob = viewModelScope.launch {
-                delay(580)
+                delay(pace(580))
                 executeRoll()
             }
         }

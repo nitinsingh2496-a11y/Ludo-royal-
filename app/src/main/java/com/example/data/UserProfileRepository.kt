@@ -78,6 +78,14 @@ class UserProfileRepository(private val context: Context) {
         val EQUIPPED_DICE_SKIN = stringPreferencesKey("equipped_dice_skin")
         val EQUIPPED_BOARD_THEME = stringPreferencesKey("equipped_board_theme")
         val EQUIPPED_PAWN_STYLE = stringPreferencesKey("equipped_pawn_style")
+        val QUEST_EPOCH_DAY = longPreferencesKey("quest_epoch_day")
+        val QUEST_MATCHES_TODAY = intPreferencesKey("quest_matches_today")
+        val QUEST_WINS_TODAY = intPreferencesKey("quest_wins_today")
+        val QUEST_CAPTURES_TODAY = intPreferencesKey("quest_captures_today")
+        val QUEST_SPINS_TODAY = intPreferencesKey("quest_spins_today")
+        val QUEST_CLAIMED_IDS = stringSetPreferencesKey("quest_claimed_ids")
+        val STREAK_COMPLETED_COUNT = intPreferencesKey("streak_completed_count")
+        val STREAK_LAST_CLAIM_DAY = longPreferencesKey("streak_last_claim_day")
     }
 
     fun currentEpochDay(): Long = TimeUnit.MILLISECONDS.toDays(System.currentTimeMillis())
@@ -110,6 +118,45 @@ class UserProfileRepository(private val context: Context) {
             equippedDiceSkin = DiceSkin.fromId(prefs[Keys.EQUIPPED_DICE_SKIN]),
             equippedBoardTheme = BoardTheme.fromId(prefs[Keys.EQUIPPED_BOARD_THEME]),
             equippedPawnStyle = PawnStyle.fromId(prefs[Keys.EQUIPPED_PAWN_STYLE])
+        )
+    }
+
+    val questsStateFlow: Flow<RoyalQuestsState> = context.userProfileDataStore.data.map { prefs ->
+        val today = currentEpochDay()
+        val storedDay = prefs[Keys.QUEST_EPOCH_DAY] ?: 0L
+        val isSameDay = storedDay == today
+        val matches = if (isSameDay) prefs[Keys.QUEST_MATCHES_TODAY] ?: 0 else 0
+        val wins = if (isSameDay) prefs[Keys.QUEST_WINS_TODAY] ?: 0 else 0
+        val captures = if (isSameDay) prefs[Keys.QUEST_CAPTURES_TODAY] ?: 0 else 0
+        val spins = if (isSameDay) prefs[Keys.QUEST_SPINS_TODAY] ?: 0 else 0
+        val claimedIds = if (isSameDay) prefs[Keys.QUEST_CLAIMED_IDS] ?: emptySet() else emptySet()
+
+        val lastStreakDay = prefs[Keys.STREAK_LAST_CLAIM_DAY] ?: 0L
+        val storedStreak = (prefs[Keys.STREAK_COMPLETED_COUNT] ?: 0).coerceIn(0, 7)
+        val claimedToday = lastStreakDay == today
+        val isConsecutiveOrSame = lastStreakDay == today || lastStreakDay == today - 1L
+        val activeStreak = when {
+            claimedToday -> storedStreak
+            isConsecutiveOrSame -> if (storedStreak >= 7) 0 else storedStreak
+            else -> 0
+        }
+        val dayToClaim = if (claimedToday) {
+            activeStreak.coerceIn(1, 7)
+        } else {
+            (activeStreak + 1).coerceIn(1, 7)
+        }
+
+        val quests = listOf(
+            DailyQuestProgress(DailyQuestType.PLAY_MATCHES, matches, DailyQuestType.PLAY_MATCHES.id in claimedIds),
+            DailyQuestProgress(DailyQuestType.WIN_MATCH, wins, DailyQuestType.WIN_MATCH.id in claimedIds),
+            DailyQuestProgress(DailyQuestType.CAPTURE_PAWNS, captures, DailyQuestType.CAPTURE_PAWNS.id in claimedIds),
+            DailyQuestProgress(DailyQuestType.DAILY_SPIN, spins, DailyQuestType.DAILY_SPIN.id in claimedIds)
+        )
+        RoyalQuestsState(
+            streakDayToClaim = dayToClaim,
+            isStreakClaimedToday = claimedToday,
+            streakCompletedCount = activeStreak,
+            quests = quests
         )
     }
 
@@ -234,6 +281,75 @@ class UserProfileRepository(private val context: Context) {
         context.userProfileDataStore.edit { prefs ->
             prefs[Keys.AVATAR] = emoji
         }
+    }
+
+    suspend fun recordQuestMatchProgress(humanWon: Boolean, capturesMade: Int) {
+        val today = currentEpochDay()
+        context.userProfileDataStore.edit { prefs ->
+            val storedDay = prefs[Keys.QUEST_EPOCH_DAY] ?: 0L
+            val sameDay = storedDay == today
+            prefs[Keys.QUEST_EPOCH_DAY] = today
+            prefs[Keys.QUEST_MATCHES_TODAY] = (if (sameDay) prefs[Keys.QUEST_MATCHES_TODAY] ?: 0 else 0) + 1
+            prefs[Keys.QUEST_WINS_TODAY] = (if (sameDay) prefs[Keys.QUEST_WINS_TODAY] ?: 0 else 0) + (if (humanWon) 1 else 0)
+            prefs[Keys.QUEST_CAPTURES_TODAY] = (if (sameDay) prefs[Keys.QUEST_CAPTURES_TODAY] ?: 0 else 0) + capturesMade.coerceAtLeast(0)
+            if (!sameDay) {
+                prefs[Keys.QUEST_SPINS_TODAY] = 0
+                prefs[Keys.QUEST_CLAIMED_IDS] = emptySet()
+            }
+        }
+    }
+
+    suspend fun recordQuestSpinProgress() {
+        val today = currentEpochDay()
+        context.userProfileDataStore.edit { prefs ->
+            val storedDay = prefs[Keys.QUEST_EPOCH_DAY] ?: 0L
+            val sameDay = storedDay == today
+            prefs[Keys.QUEST_EPOCH_DAY] = today
+            prefs[Keys.QUEST_SPINS_TODAY] = (if (sameDay) prefs[Keys.QUEST_SPINS_TODAY] ?: 0 else 0) + 1
+            if (!sameDay) {
+                prefs[Keys.QUEST_MATCHES_TODAY] = 0
+                prefs[Keys.QUEST_WINS_TODAY] = 0
+                prefs[Keys.QUEST_CAPTURES_TODAY] = 0
+                prefs[Keys.QUEST_CLAIMED_IDS] = emptySet()
+            }
+        }
+    }
+
+    suspend fun markQuestClaimed(quest: DailyQuestType): Boolean {
+        val today = currentEpochDay()
+        var claimedNow = false
+        context.userProfileDataStore.edit { prefs ->
+            if ((prefs[Keys.QUEST_EPOCH_DAY] ?: 0L) != today) return@edit
+            val current = when (quest) {
+                DailyQuestType.PLAY_MATCHES -> prefs[Keys.QUEST_MATCHES_TODAY] ?: 0
+                DailyQuestType.WIN_MATCH -> prefs[Keys.QUEST_WINS_TODAY] ?: 0
+                DailyQuestType.CAPTURE_PAWNS -> prefs[Keys.QUEST_CAPTURES_TODAY] ?: 0
+                DailyQuestType.DAILY_SPIN -> prefs[Keys.QUEST_SPINS_TODAY] ?: 0
+            }
+            val claimedSet = prefs[Keys.QUEST_CLAIMED_IDS] ?: emptySet()
+            if (current >= quest.target && quest.id !in claimedSet) {
+                prefs[Keys.QUEST_CLAIMED_IDS] = claimedSet + quest.id
+                claimedNow = true
+            }
+        }
+        return claimedNow
+    }
+
+    /** Returns claimed reward coins (0 if already claimed today). */
+    suspend fun claimDailyStreakStep(): Int {
+        val today = currentEpochDay()
+        var rewardCoins = 0
+        context.userProfileDataStore.edit { prefs ->
+            val lastDay = prefs[Keys.STREAK_LAST_CLAIM_DAY] ?: 0L
+            if (lastDay == today) return@edit
+            val storedStreak = (prefs[Keys.STREAK_COMPLETED_COUNT] ?: 0).coerceIn(0, 7)
+            val isConsecutive = lastDay == today - 1L
+            val nextDay = if (isConsecutive && storedStreak < 7) storedStreak + 1 else 1
+            prefs[Keys.STREAK_COMPLETED_COUNT] = nextDay
+            prefs[Keys.STREAK_LAST_CLAIM_DAY] = today
+            rewardCoins = RoyalStreakCatalog.coinsForDay(nextDay)
+        }
+        return rewardCoins
     }
 
     suspend fun clearAllLocalData() {

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.auth.authStateFlow
 import com.example.data.BoardTheme
+import com.example.data.DailyQuestType
 import com.example.data.DiceSkin
 import com.example.data.LeaderboardEntry
 import com.example.data.LudoFirestoreRepository
@@ -12,6 +13,7 @@ import com.example.data.MatchHistoryRecord
 import com.example.data.PawnStyle
 import com.example.data.PlayerProfile
 import com.example.data.RoyalAvatarItem
+import com.example.data.RoyalQuestsState
 import com.example.data.ShopInventory
 import com.example.data.SoundEffectsManager
 import com.example.data.UserProfileRepository
@@ -50,6 +52,7 @@ data class HomeOverlayState(
     val showSettings: Boolean = false,
     val showLeaderboard: Boolean = false,
     val showShop: Boolean = false,
+    val showQuests: Boolean = false,
     val snackbarMessage: String? = null
 )
 
@@ -182,6 +185,13 @@ class AppViewModel(
             initialValue = ShopInventory()
         )
 
+    val questsState: StateFlow<RoyalQuestsState> = localRepository.questsStateFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+            initialValue = RoyalQuestsState()
+        )
+
     private val _screen = MutableStateFlow<ScreenDestination>(ScreenDestination.Home)
     val screen: StateFlow<ScreenDestination> = _screen.asStateFlow()
 
@@ -273,6 +283,14 @@ class AppViewModel(
         _overlay.update { it.copy(showShop = false) }
     }
 
+    fun openQuests() {
+        _overlay.update { it.copy(showQuests = true) }
+    }
+
+    fun dismissQuests() {
+        _overlay.update { it.copy(showQuests = false) }
+    }
+
     fun showSnackbar(message: String) {
         _overlay.update { it.copy(snackbarMessage = message) }
     }
@@ -362,6 +380,7 @@ class AppViewModel(
             if (auth?.currentUser != null) {
                 val result = firestoreRepository.recordSpinReward(coinsWon, profile.value)
                 if (result.isSuccess) {
+                    localRepository.recordQuestSpinProgress()
                     soundManager.playVictory()
                     _overlay.update {
                         it.copy(snackbarMessage = "+$coinsWon Coins added to your Cloud Treasury!")
@@ -370,6 +389,7 @@ class AppViewModel(
                 }
             } else {
                 localRepository.recordSpinReward(coinsWon)
+                localRepository.recordQuestSpinProgress()
                 soundManager.playVictory()
                 _overlay.update {
                     it.copy(snackbarMessage = "+$coinsWon Coins added to your Royal Treasury!")
@@ -452,6 +472,7 @@ class AppViewModel(
                     capturesMade = capturesMade
                 )
             }
+            localRepository.recordQuestMatchProgress(humanWon = humanWon, capturesMade = capturesMade)
             if (nextLevel > prevLevel) {
                 _overlay.update {
                     it.copy(snackbarMessage = "👑 Level Up! You reached Level $nextLevel!")
@@ -461,6 +482,41 @@ class AppViewModel(
                     _levelUpEvent.value = nextLevel
                 }
             }
+        }
+    }
+
+    fun claimDailyStreak() {
+        viewModelScope.launch {
+            val coins = localRepository.claimDailyStreakStep()
+            if (coins > 0) {
+                creditRewardCoins(coins, xpGain = 35, label = "Daily Streak Bonus")
+            }
+        }
+    }
+
+    fun claimDailyQuest(quest: DailyQuestType) {
+        viewModelScope.launch {
+            if (localRepository.markQuestClaimed(quest)) {
+                creditRewardCoins(quest.rewardCoins, xpGain = quest.rewardXp, label = quest.title)
+            }
+        }
+    }
+
+    private suspend fun creditRewardCoins(coins: Int, xpGain: Int, label: String) {
+        val prevLevel = profile.value.level
+        val nextLevel = ((profile.value.xp + xpGain) / 200).coerceAtLeast(1)
+        val ok = if (auth?.currentUser != null) {
+            firestoreRepository.awardBonusCoins(coins, profile.value, xpGain = xpGain).isSuccess
+        } else {
+            localRepository.addBonusCoins(coins, xpGain = xpGain)
+            true
+        }
+        if (ok) {
+            soundManager.playVictory()
+            _overlay.update {
+                it.copy(snackbarMessage = "🎉 $label: +$coins Coins claimed!")
+            }
+            if (nextLevel > prevLevel) _levelUpEvent.value = nextLevel
         }
     }
 

@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ludo Royal — Download Official Android Game (v1.2)</title>
+  <meta name="description" content="Play Ludo Royal v1.2 with 2v2 Team Battle, 2x Turbo Speed, Saanp Seedhi, Daily Quests, Royal Shop &amp; Cloud Leaderboard. Download the official signed Android APK." />
+  <link rel="icon" type="image/png" href="./icon-512.png" />
+  <style>
+    :root {
+      --bg-deep: #120629;
+      --bg-mid: #1f0d44;
+      --card: rgba(39, 20, 82, 0.82);
+      --border: rgba(255, 215, 0, 0.34);
+      --gold: #ffd54f;
+      --gold-deep: #f59e0b;
+      --green-top: #34d399;
+      --green-bottom: #059669;
+      --green-ledge: #065f46;
+      --text: #f8f6ff;
+      --muted: #c4b8e8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top center, #33146e 0%, var(--bg-deep) 68%);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 28px 18px 48px;
+    }
+    .hero {
+      background: linear-gradient(155deg, rgba(57, 25, 114, 0.92), rgba(20, 8, 46, 0.96));
+      border: 1.5px solid var(--border);
+      border-radius: 28px;
+      padding: 28px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 24px;
+      align-items: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+    .app-icon {
+      width: 112px;
+      height: 112px;
+      border-radius: 26px;
+      border: 2.5px solid var(--gold);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      object-fit: cover;
+      flex-shrink: 0;
+    }
+    .hero-info {
+      flex: 1 1 280px;
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(255, 213, 79, 0.16);
+      border: 1px solid var(--gold);
+      color: var(--gold);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: clamp(1.9rem, 4vw, 2.6rem);
+      color: var(--gold);
+      line-height: 1.15;
+    }
+    .tagline {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 1.02rem;
+    }
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+    .btn-download {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: linear-gradient(180deg, var(--green-top), var(--green-bottom));
+      border-bottom: 4px solid var(--green-ledge);
+      color: #ffffff;
+      text-decoration: none;
+      font-weight: 800;
+      font-size: 1.05rem;
+      padding: 14px 26px;
+      border-radius: 16px;
+      box-shadow: 0 10px 24px rgba(5, 150, 105, 0.35);
+      transition: transform 0.12s ease;
+    }
+    .btn-download:hover {
+      transform: translateY(-1px);
+    }
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--gold);
+      border: 1.5px solid var(--border);
+      background: rgba(255, 255, 255, 0.05);
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 0.95rem;
+      padding: 12px 18px;
+      border-radius: 14px;
+    }
+    .meta-strip {
+      margin-top: 14px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+    h2 {
+      color: var(--gold);
+      margin: 34px 0 14px;
+      font-size: 1.35rem;
+    }
+    .shots {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 14px;
+    }
+    .shots img {
+      width: 100%;
+      border-radius: 20px;
+      border: 1.5px solid var(--border);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.4);
+      display: block;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 18px;
+      padding: 18px;
+    }
+    .card h3 {
+      margin: 0 0 6px;
+      color: var(--gold);
+      font-size: 1.05rem;
+    }
+    .card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+    .install-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px 22px;
+      margin-top: 10px;
+    }
+    .install-box ol {
+      margin: 8px 0 0;
+      padding-left: 20px;
+      color: var(--text);
+    }
+    .install-box li + li {
+      margin-top: 8px;
+    }
+    footer {
+      margin-top: 38px;
+      padding-top: 20px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+    footer a {
+      color: #93c5fd;
+      text-decoration: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <section class="hero">
+      <img src="./icon-512.png" alt="Ludo Royal Icon" class="app-icon" />
+      <div class="hero-info">
+        <span class="badge">✨ NEW UPDATE v1.2 • FREE ANDROID GAME</span>
+        <h1>Ludo Royal</h1>
+        <p class="tagline">
+          Classic Ludo, 2v2 Team Battle, 2x Turbo Speed, Saanp Seedhi (Snakes &amp; Ladders),
+          Daily Quests &amp; 7-Day Streak — play offline or sync with friends!
+        </p>
+        <div class="cta-row">
+          <a
+            class="btn-download"
+            href="https://github.com/nitinsingh2496-a11y/Ludo-royal-/releases/latest/download/Ludo-Royal-release.apk"
+          >
+            ⬇ Download Official APK (v1.2)
+          </a>
+          <a
+            class="btn-secondary"
+            href="https://github.com/nitinsingh2496-a11y/Ludo-royal-/releases"
+            target="_blank"
+            rel="noopener"
+          >
+            All Releases
+          </a>
+        </div>
+        <div class="meta-strip">
+          <span>✔ Signed Official Build</span>
+          <span>✔ Android 7.0+</span>
+          <span>✔ Offline Guest Mode + Cloud Leaderboard</span>
+        </div>
+      </div>
+    </section>
+
+    <h2>Inside Ludo Royal</h2>
+    <div class="shots">
+      <img src="./ss1.jpg" alt="Ludo Royal Home Lobby" />
+      <img src="./ss2.jpg" alt="Ludo Classic Board Gameplay" />
+      <img src="./ss3.jpg" alt="Saanp Seedhi Snakes and Ladders" />
+      <img src="./ss4.jpg" alt="Royal Shop and Customization" />
+    </div>
+
+    <h2>What's New in v1.2</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>🤝 2v2 Team Battle</h3>
+        <p>Pair up in 4-player Ludo matches. Never capture your partner and assist your teammate to victory!</p>
+      </div>
+      <div class="card">
+        <h3>⚡ 2x Turbo Speed</h3>
+        <p>Tap the lightning bolt in Ludo or Saanp Seedhi anytime to double dice and pawn animation speed.</p>
+      </div>
+      <div class="card">
+        <h3>🎯 Quests &amp; 7-Day Streak</h3>
+        <p>Complete daily missions and log in daily for up to 1,500 bonus coins on Day 7.</p>
+      </div>
+      <div class="card">
+        <h3>🐍 Saanp Seedhi &amp; Shop</h3>
+        <p>Switch boards anytime and unlock Dice Skins, Board Themes, Pawns &amp; Avatars with virtual coins.</p>
+      </div>
+    </div>
+
+    <h2>How to Install (3 Quick Steps)</h2>
+    <div class="install-box">
+      <ol>
+        <li>Tap <strong>Download Official APK (v1.2)</strong> above to download <code>Ludo-Royal-release.apk</code>.</li>
+        <li>Open the downloaded file from your notification bar or <strong>Downloads</strong> folder.</li>
+        <li>If Android asks, tap <strong>Settings &rarr; Allow from this source</strong>, then tap <strong>Install</strong> and enjoy!</li>
+      </ol>
+    </div>
+
+    <footer>
+      <span>&copy; 2026 Ludo Royal &bull; Package: <code>com.aistudio.ludoroyal.vxkrmq</code></span>
+      <span>
+        <a href="./privacy-policy.html">Privacy Policy</a> &bull;
+        <a href="mailto:nitinsingh2496@gmail.com">Contact Support</a>
+      </span>
+    </footer>
+  </div>
+</body>
+</html>
