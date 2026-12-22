@@ -57,7 +57,23 @@ enum class GameModeType(
         subtitle = "Fast 2-Token Blitz for Coin Pots",
         isQuickBlitz = true,
         defaultVsAi = true
+    ),
+    ROYAL_CUP(
+        title = "Royal Cup",
+        subtitle = "3-Round Knockout + Power Cards",
+        isQuickBlitz = true,
+        defaultVsAi = true
     )
+}
+
+enum class PowerUpType(
+    val label: String,
+    val icon: String,
+    val description: String
+) {
+    SHIELD("Shield", "🛡️", "Protect pawns from capture for 1 round"),
+    BOOST("Boost +2", "🚀", "Add +2 bonus steps to your next roll"),
+    SWAP("Swap", "🔄", "Swap your pawn with an enemy on track")
 }
 
 enum class AiDifficulty(val label: String) {
@@ -82,7 +98,9 @@ data class MatchConfig(
     val tokensToWin: Int = 4,
     val startWithOneOut: Boolean = false,
     val openOnOne: Boolean = false,
-    val isTeamMode: Boolean = false
+    val isTeamMode: Boolean = false,
+    val isPowerUpMode: Boolean = false,
+    val cupRound: Int = 0
 ) {
     /** In 2v2 Team Mode (4 players), opposite corners (0 & 2) vs (1 & 3) are teammates. */
     fun areTeammates(a: PlayerColor, b: PlayerColor): Boolean {

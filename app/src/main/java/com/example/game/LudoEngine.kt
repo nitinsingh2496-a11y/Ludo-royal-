@@ -132,23 +132,29 @@ object LudoEngine {
         }
     }
 
-    fun canTokenMove(token: LudoToken, diceValue: Int, openOnOne: Boolean = false): Boolean {
+    fun canTokenMove(
+        token: LudoToken,
+        diceValue: Int,
+        openOnOne: Boolean = false,
+        boostBonus: Int = 0
+    ): Boolean {
         if (token.isFinished) return false
         if (token.isInYard) return diceValue == 6 || (openOnOne && diceValue == 1)
-        return token.progress + diceValue <= FINISH_PROGRESS
+        return token.progress + diceValue + boostBonus <= FINISH_PROGRESS
     }
 
-    fun targetProgress(token: LudoToken, diceValue: Int): Int {
-        return if (token.isInYard) 0 else token.progress + diceValue
+    fun targetProgress(token: LudoToken, diceValue: Int, boostBonus: Int = 0): Int {
+        return if (token.isInYard) boostBonus.coerceIn(0, 2) else token.progress + diceValue + boostBonus
     }
 
     fun getMovableTokens(
         tokens: List<LudoToken>,
         color: PlayerColor,
         diceValue: Int,
-        openOnOne: Boolean = false
+        openOnOne: Boolean = false,
+        boostBonus: Int = 0
     ): List<LudoToken> {
-        return tokens.filter { it.color == color && canTokenMove(it, diceValue, openOnOne) }
+        return tokens.filter { it.color == color && canTokenMove(it, diceValue, openOnOne, boostBonus) }
     }
 
     /** Returns opponent tokens that would be captured if `mover` lands at `newProgress` */
@@ -156,12 +162,14 @@ object LudoEngine {
         allTokens: List<LudoToken>,
         moverColor: PlayerColor,
         newProgress: Int,
-        isTeammate: (PlayerColor, PlayerColor) -> Boolean = { a, b -> a == b }
+        isTeammate: (PlayerColor, PlayerColor) -> Boolean = { a, b -> a == b },
+        shieldedColors: Set<PlayerColor> = emptySet()
     ): List<LudoToken> {
         val landingTrack = globalTrackIndex(moverColor, newProgress) ?: return emptyList()
         if (landingTrack in safeTrackIndices) return emptyList()
         return allTokens.filter { other ->
             !isTeammate(other.color, moverColor) &&
+                other.color !in shieldedColors &&
                 other.isOnMainTrack &&
                 globalTrackIndex(other.color, other.progress) == landingTrack
         }
@@ -177,7 +185,8 @@ object LudoEngine {
         difficulty: AiDifficulty,
         openOnOne: Boolean = false,
         controllingColor: PlayerColor = aiColor,
-        isTeammate: (PlayerColor, PlayerColor) -> Boolean = { a, b -> a == b }
+        isTeammate: (PlayerColor, PlayerColor) -> Boolean = { a, b -> a == b },
+        shieldedColors: Set<PlayerColor> = emptySet()
     ): LudoToken? {
         val movable = getMovableTokens(allTokens, controllingColor, diceValue, openOnOne)
         if (movable.isEmpty()) return null
@@ -195,8 +204,8 @@ object LudoEngine {
                 score += 120.0
             }
 
-            // 2. Capturing an opponent token
-            val captures = findCaptures(allTokens, controllingColor, nextProg, isTeammate)
+            // 2. Capturing an opponent token (respects active Shield power-ups!)
+            val captures = findCaptures(allTokens, controllingColor, nextProg, isTeammate, shieldedColors)
             if (captures.isNotEmpty()) {
                 val maxVictimProgress = captures.maxOf { it.progress }
                 score += 100.0 + maxVictimProgress * 1.2

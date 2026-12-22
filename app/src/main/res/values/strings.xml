@@ -57,4 +57,12 @@
     <string name="royal_quests_subtitle">Complete daily goals &amp; 7-day login rewards</string>
     <string name="cd_royal_quests">Open Daily Quests and 7-Day Streak</string>
     <string name="cd_turbo_mode">Toggle 2x Turbo Speed</string>
+    <string name="mode_royal_cup">Royal Cup</string>
+    <string name="mode_royal_cup_desc">3-Round Knockout with Power-Up Cards</string>
+    <string name="royal_cup_title">Royal Cup</string>
+    <string name="royal_cup_subtitle">3-Round Knockout Tournament</string>
+    <string name="royal_trophies_title">Trophies &amp; Badges</string>
+    <string name="royal_trophies_subtitle">Unlock virtual trophies across all modes</string>
+    <string name="cd_royal_trophies">Open Trophies and Badges Room</string>
+    <string name="badge_cup">CUP</string>
 </resources>

@@ -13,6 +13,8 @@ import com.example.data.MatchHistoryRecord
 import com.example.data.PawnStyle
 import com.example.data.PlayerProfile
 import com.example.data.RoyalAvatarItem
+import com.example.data.RoyalCupCatalog
+import com.example.data.RoyalProgressState
 import com.example.data.RoyalQuestsState
 import com.example.data.ShopInventory
 import com.example.data.SoundEffectsManager
@@ -20,6 +22,7 @@ import com.example.data.UserProfileRepository
 import com.example.game.GameModeType
 import com.example.game.MatchConfig
 import com.example.game.PlayerColor
+import com.example.game.PlayerSlotConfig
 import com.example.game.ScreenDestination
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -53,6 +56,8 @@ data class HomeOverlayState(
     val showLeaderboard: Boolean = false,
     val showShop: Boolean = false,
     val showQuests: Boolean = false,
+    val showCup: Boolean = false,
+    val showTrophies: Boolean = false,
     val snackbarMessage: String? = null
 )
 
@@ -192,6 +197,13 @@ class AppViewModel(
             initialValue = RoyalQuestsState()
         )
 
+    val royalProgress: StateFlow<RoyalProgressState> = localRepository.royalProgressFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+            initialValue = RoyalProgressState()
+        )
+
     private val _screen = MutableStateFlow<ScreenDestination>(ScreenDestination.Home)
     val screen: StateFlow<ScreenDestination> = _screen.asStateFlow()
 
@@ -289,6 +301,69 @@ class AppViewModel(
 
     fun dismissQuests() {
         _overlay.update { it.copy(showQuests = false) }
+    }
+
+    fun openCup() {
+        _overlay.update { it.copy(showCup = true) }
+    }
+
+    fun dismissCup() {
+        _overlay.update { it.copy(showCup = false) }
+    }
+
+    fun openTrophies() {
+        _overlay.update { it.copy(showTrophies = true) }
+    }
+
+    fun dismissTrophies() {
+        _overlay.update { it.copy(showTrophies = false) }
+    }
+
+    fun startCupRound() {
+        val progress = royalProgress.value
+        val roundInfo = RoyalCupCatalog.roundInfo(progress.cupCurrentRound)
+        val user = profile.value
+        val aiNames = listOf("Duke Vikram", "Baron Arya", "Queen Maya")
+        val aiAvatars = listOf("🦁", "🐯", "🦊")
+        val orderedColors = buildList {
+            add(user.preferredColor)
+            PlayerColor.entries.forEach { if (it != user.preferredColor) add(it) }
+        }
+        val players = buildList {
+            add(PlayerSlotConfig(orderedColors[0], user.name, user.avatar, isAi = false))
+            for (i in 1 until roundInfo.playerCount) {
+                add(
+                    PlayerSlotConfig(
+                        color = orderedColors[i],
+                        name = aiNames[i - 1],
+                        avatar = aiAvatars[i - 1],
+                        isAi = true
+                    )
+                )
+            }
+        }
+        val config = MatchConfig(
+            mode = GameModeType.ROYAL_CUP,
+            players = players,
+            aiDifficulty = roundInfo.difficulty,
+            entryStakeCoins = 0,
+            prizeCoins = roundInfo.prizeCoins,
+            tokensToWin = roundInfo.tokensToWin,
+            startWithOneOut = roundInfo.round == 1,
+            openOnOne = true,
+            isTeamMode = false,
+            isPowerUpMode = true,
+            cupRound = roundInfo.round
+        )
+        _overlay.update { it.copy(showCup = false) }
+        _screen.value = ScreenDestination.LudoGame(config)
+    }
+
+    fun resetCup() {
+        viewModelScope.launch {
+            localRepository.resetCupProgress()
+            _overlay.update { it.copy(snackbarMessage = "Royal Cup reset to Quarterfinal (Round 1).") }
+        }
     }
 
     fun showSnackbar(message: String) {
@@ -448,7 +523,10 @@ class AppViewModel(
         humanWon: Boolean,
         winnerName: String,
         coinsWon: Int,
-        capturesMade: Int
+        capturesMade: Int,
+        isTeamMode: Boolean = false,
+        cupRound: Int = 0,
+        powerUpsUsed: Int = 0
     ) {
         viewModelScope.launch {
             val xpGain = if (humanWon) 120 else 35
@@ -473,6 +551,20 @@ class AppViewModel(
                 )
             }
             localRepository.recordQuestMatchProgress(humanWon = humanWon, capturesMade = capturesMade)
+            localRepository.recordPowerUpsAndCupProgress(
+                cupRound = cupRound,
+                isTeamMode = isTeamMode,
+                humanWon = humanWon,
+                powerUpsUsed = powerUpsUsed
+            )
+            if (cupRound in 1..RoyalCupCatalog.TOTAL_ROUNDS && humanWon) {
+                val msg = if (cupRound >= RoyalCupCatalog.TOTAL_ROUNDS) {
+                    "🏆 ROYAL CUP CHAMPION! Trophy unlocked!"
+                } else {
+                    "🏆 Cup Round $cupRound won! Round ${cupRound + 1} unlocked!"
+                }
+                _overlay.update { it.copy(snackbarMessage = msg) }
+            }
             if (nextLevel > prevLevel) {
                 _overlay.update {
                     it.copy(snackbarMessage = "👑 Level Up! You reached Level $nextLevel!")

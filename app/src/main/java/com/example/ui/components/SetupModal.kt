@@ -99,6 +99,7 @@ fun GameSetupModal(
 ) {
     var playerCount by remember(mode) { mutableIntStateOf(if (mode == GameModeType.ROYAL_ARENA) 4 else 2) }
     var isTeamBattle by remember(mode) { mutableStateOf(false) }
+    var enablePowerUps by remember(mode) { mutableStateOf(false) }
     var playAgainstAi by remember(mode) { mutableStateOf(mode.defaultVsAi) }
     var difficulty by remember { mutableStateOf(AiDifficulty.ROYAL) }
     var selectedStake by remember(mode) { mutableIntStateOf(if (mode == GameModeType.ROYAL_ARENA) 500 else 0) }
@@ -372,6 +373,43 @@ fun GameSetupModal(
                     }
                 }
 
+                // Optional Power-Up Cards Mode Toggle (Ludo modes)
+                if (!mode.isSaanpSeedhi) {
+                    Text(
+                        text = "Power-Up Cards (Optional)",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextWhite
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        SetupChip(
+                            label = "Classic Rules",
+                            selected = !enablePowerUps,
+                            onClick = { enablePowerUps = false },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("select_powerups_off")
+                        )
+                        SetupChip(
+                            label = "🃏 Power Cards",
+                            selected = enablePowerUps,
+                            onClick = { enablePowerUps = true },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("select_powerups_on")
+                        )
+                    }
+                    if (enablePowerUps) {
+                        Text(
+                            text = "Includes 🛡️ Shield, 🚀 Boost +2, and 🔄 Swap cards for every player!",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = GoldBright
+                        )
+                    }
+                }
+
                 // AI Difficulty (for AI modes)
                 if (playAgainstAi) {
                     Text(
@@ -541,7 +579,8 @@ fun GameSetupModal(
                                 tokensToWin = if (mode.isQuickBlitz) 2 else 4,
                                 startWithOneOut = !mode.isSaanpSeedhi && pawnOpenRule == PawnOpenRule.ONE_PIECE_OPEN,
                                 openOnOne = !mode.isSaanpSeedhi && pawnOpenRule == PawnOpenRule.ONE_AND_SIX,
-                                isTeamMode = !mode.isSaanpSeedhi && playerCount == 4 && isTeamBattle
+                                isTeamMode = !mode.isSaanpSeedhi && playerCount == 4 && isTeamBattle,
+                                isPowerUpMode = !mode.isSaanpSeedhi && enablePowerUps
                             )
                         )
                     },

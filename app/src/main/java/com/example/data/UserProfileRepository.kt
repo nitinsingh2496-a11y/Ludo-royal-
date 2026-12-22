@@ -86,6 +86,10 @@ class UserProfileRepository(private val context: Context) {
         val QUEST_CLAIMED_IDS = stringSetPreferencesKey("quest_claimed_ids")
         val STREAK_COMPLETED_COUNT = intPreferencesKey("streak_completed_count")
         val STREAK_LAST_CLAIM_DAY = longPreferencesKey("streak_last_claim_day")
+        val CUP_CURRENT_ROUND = intPreferencesKey("cup_current_round")
+        val CUP_WINS = intPreferencesKey("cup_wins")
+        val POWER_UPS_USED_TOTAL = intPreferencesKey("power_ups_used_total")
+        val TEAM_WINS = intPreferencesKey("team_wins")
     }
 
     fun currentEpochDay(): Long = TimeUnit.MILLISECONDS.toDays(System.currentTimeMillis())
@@ -157,6 +161,15 @@ class UserProfileRepository(private val context: Context) {
             isStreakClaimedToday = claimedToday,
             streakCompletedCount = activeStreak,
             quests = quests
+        )
+    }
+
+    val royalProgressFlow: Flow<RoyalProgressState> = context.userProfileDataStore.data.map { prefs ->
+        RoyalProgressState(
+            cupCurrentRound = (prefs[Keys.CUP_CURRENT_ROUND] ?: 1).coerceIn(1, RoyalCupCatalog.TOTAL_ROUNDS),
+            cupWins = (prefs[Keys.CUP_WINS] ?: 0).coerceAtLeast(0),
+            powerUpsUsedTotal = (prefs[Keys.POWER_UPS_USED_TOTAL] ?: 0).coerceAtLeast(0),
+            teamWins = (prefs[Keys.TEAM_WINS] ?: 0).coerceAtLeast(0)
         )
     }
 
@@ -350,6 +363,37 @@ class UserProfileRepository(private val context: Context) {
             rewardCoins = RoyalStreakCatalog.coinsForDay(nextDay)
         }
         return rewardCoins
+    }
+
+    suspend fun recordPowerUpsAndCupProgress(
+        cupRound: Int,
+        isTeamMode: Boolean,
+        humanWon: Boolean,
+        powerUpsUsed: Int
+    ) {
+        context.userProfileDataStore.edit { prefs ->
+            if (powerUpsUsed > 0) {
+                prefs[Keys.POWER_UPS_USED_TOTAL] =
+                    (prefs[Keys.POWER_UPS_USED_TOTAL] ?: 0) + powerUpsUsed
+            }
+            if (isTeamMode && humanWon) {
+                prefs[Keys.TEAM_WINS] = (prefs[Keys.TEAM_WINS] ?: 0) + 1
+            }
+            if (cupRound in 1..RoyalCupCatalog.TOTAL_ROUNDS && humanWon) {
+                if (cupRound >= RoyalCupCatalog.TOTAL_ROUNDS) {
+                    prefs[Keys.CUP_WINS] = (prefs[Keys.CUP_WINS] ?: 0) + 1
+                    prefs[Keys.CUP_CURRENT_ROUND] = 1
+                } else {
+                    prefs[Keys.CUP_CURRENT_ROUND] = cupRound + 1
+                }
+            }
+        }
+    }
+
+    suspend fun resetCupProgress() {
+        context.userProfileDataStore.edit { prefs ->
+            prefs[Keys.CUP_CURRENT_ROUND] = 1
+        }
     }
 
     suspend fun clearAllLocalData() {

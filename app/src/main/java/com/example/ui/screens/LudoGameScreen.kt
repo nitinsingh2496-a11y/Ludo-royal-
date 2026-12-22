@@ -16,6 +16,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -81,6 +82,7 @@ import com.example.game.LudoEngine
 import com.example.game.LudoToken
 import com.example.game.PlayerColor
 import com.example.game.PlayerSlotConfig
+import com.example.game.PowerUpType
 import com.example.game.ReactionEvent
 import com.example.ui.components.ConfettiOverlay
 import com.example.ui.components.GlassPanel
@@ -129,7 +131,8 @@ fun LudoGameScreen(
     onToggleSound: () -> Unit,
     onExitToHome: () -> Unit,
     onMatchWinShowAd: () -> Unit,
-    onWatchAdBonusCoins: () -> Unit
+    onWatchAdBonusCoins: () -> Unit,
+    onNextCupRound: (() -> Unit)? = null
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showExitDialog by remember { mutableStateOf(false) }
@@ -197,7 +200,12 @@ fun LudoGameScreen(
                         state.config.tokensToWin == 2 -> "Quick Blitz"
                         else -> "Classic Ludo"
                     }
-                    val ruleLabel = if (state.config.isTeamMode) "2v2 Team • $baseRule" else baseRule
+                    val ruleLabel = buildString {
+                        if (state.config.cupRound in 1..3) append("Cup R${state.config.cupRound}")
+                        else if (state.config.isTeamMode) append("2v2 Team")
+                        else append(baseRule)
+                        if (state.config.isPowerUpMode && state.config.cupRound == 0) append(" • Cards")
+                    }
                     Text(
                         text = "$ruleLabel • Prize 🪙 ${formatCoins(state.config.prizeCoins)}",
                         style = MaterialTheme.typography.labelSmall,
@@ -361,6 +369,63 @@ fun LudoGameScreen(
                         }
                     }
 
+                    if (state.config.isPowerUpMode && !state.activePlayer.isAi) {
+                        val canUseCard = state.phase == TurnPhase.WAITING_FOR_ROLL
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            PowerUpType.entries.forEach { card ->
+                                val count = state.powerUpCount(state.activePlayer.color, card)
+                                val isPrimed = card == PowerUpType.BOOST && state.boostActiveForTurn
+                                val isEnabled = canUseCard && count > 0 && !isPrimed
+                                val shape = RoundedCornerShape(14.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .clip(shape)
+                                        .background(
+                                            when {
+                                                isPrimed -> SpinAmberDark.copy(alpha = 0.85f)
+                                                isEnabled -> RoyalBgCenter
+                                                else -> RoyalSurfaceGlass.copy(alpha = 0.5f)
+                                            }
+                                        )
+                                        .border(
+                                            width = if (isPrimed) 2.dp else 1.dp,
+                                            color = when {
+                                                isPrimed -> GoldBright
+                                                isEnabled -> GoldMid.copy(alpha = 0.75f)
+                                                else -> RoyalBorderLight.copy(alpha = 0.4f)
+                                            },
+                                            shape = shape
+                                        )
+                                        .testTag("powerup_${card.name.lowercase()}")
+                                        .clickable(enabled = isEnabled) {
+                                            viewModel.usePowerUp(card)
+                                        }
+                                        .padding(horizontal = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Text(text = card.icon, fontSize = 15.sp)
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = if (isPrimed) "READY" else "${card.label.substringBefore(" ")} ($count)",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 11.sp
+                                        ),
+                                        color = if (isEnabled || isPrimed) GoldBright else TextMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     QuickReactionBar(onReact = { viewModel.sendReaction(it) })
                 }
             }
@@ -383,6 +448,7 @@ fun LudoGameScreen(
                     champion.name
                 }
                 val wonCoins = if (state.humanTeamWon || !champion.isAi) state.config.prizeCoins else 0
+                val canAdvanceCup = state.config.cupRound in 1..2 && state.humanTeamWon && onNextCupRound != null
                 VictoryOverlay(
                     championName = championTitle,
                     championAvatar = champion.avatar,
@@ -391,8 +457,9 @@ fun LudoGameScreen(
                     subtitle = state.winnerSubtitle ?: if (!champion.isAi) "You conquered the Royal Ludo Board!"
                     else "${champion.name} claimed the crown this round.",
                     isAdLoading = isAdLoading,
+                    primaryButtonLabel = if (canAdvanceCup) "NEXT ROUND (R${state.config.cupRound + 1}) ›" else null,
                     onWatchAdBonusCoins = onWatchAdBonusCoins,
-                    onPlayAgain = { viewModel.restartMatch() },
+                    onPlayAgain = if (canAdvanceCup) ({ onNextCupRound?.invoke() }) else ({ viewModel.restartMatch() }),
                     onBackToMenu = onExitToHome
                 )
             }
@@ -464,9 +531,9 @@ private fun PlayerCornerBadge(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = slot.name,
+                    text = if (state.isShielded(slot.color)) "🛡️ ${slot.name}" else slot.name,
                     style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                    color = TextWhite,
+                    color = if (state.isShielded(slot.color)) GoldBright else TextWhite,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -824,6 +891,7 @@ fun VictoryOverlay(
     prizeCoins: Int,
     subtitle: String,
     isAdLoading: Boolean = false,
+    primaryButtonLabel: String? = null,
     onWatchAdBonusCoins: (() -> Unit)? = null,
     onPlayAgain: () -> Unit,
     onBackToMenu: () -> Unit
@@ -926,7 +994,7 @@ fun VictoryOverlay(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = stringResource(R.string.play_again),
+                    text = primaryButtonLabel ?: stringResource(R.string.play_again),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                     color = Color.White,
                     modifier = Modifier

@@ -107,12 +107,17 @@ fun HomeScreen(
     authState: AuthUiState,
     currentEpochDay: Long,
     claimableQuestsCount: Int,
+    cupCurrentRound: Int = 1,
+    unlockedTrophiesCount: Int = 0,
+    totalTrophiesCount: Int = 7,
     snackbarMessage: String?,
     isAdLoading: Boolean,
     onClearSnackbar: () -> Unit,
     onSelectMode: (GameModeType) -> Unit,
     onOpenDailySpin: () -> Unit,
     onOpenQuests: () -> Unit,
+    onOpenCup: () -> Unit = {},
+    onOpenTrophies: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onOpenLeaderboard: () -> Unit,
     onOpenShop: () -> Unit,
@@ -428,9 +433,90 @@ fun HomeScreen(
                             },
                             onClick = { onSelectMode(GameModeType.ROYAL_ARENA) }
                         )
+
+                        // Mode 5: Royal Cup 3-Round Tournament (Gold)
+                        GameModeCard(
+                            title = stringResource(R.string.mode_royal_cup),
+                            subtitle = stringResource(R.string.mode_royal_cup_desc),
+                            pillTag = stringResource(R.string.badge_cup),
+                            pulsePill = true,
+                            rightBadge = "R$cupCurrentRound/3",
+                            gradientColors = listOf(SpinAmberLight, GoldDeep),
+                            ledgeColor = GoldShadow,
+                            testTag = "mode_royal_cup",
+                            iconContent = { Text("🏆", fontSize = 26.sp) },
+                            onClick = onOpenCup
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
+
+                    // Trophies & Badges Room Card
+                    GlassPanel(
+                        cornerRadius = 18.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp)
+                            .testTag("home_open_royal_trophies")
+                            .clickable(onClick = onOpenTrophies)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(Brush.linearGradient(listOf(GoldBright, GoldDeep)))
+                                        .border(1.5.dp, Color.White, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.EmojiEvents,
+                                        contentDescription = stringResource(R.string.cd_royal_trophies),
+                                        tint = RoyalBgEdge,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        text = stringResource(R.string.royal_trophies_title),
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        ),
+                                        color = GoldBright
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.royal_trophies_subtitle),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = "$unlockedTrophiesCount/$totalTrophiesCount ›",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = RoyalBgEdge,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Brush.horizontalGradient(listOf(GoldBright, GoldMid)))
+                                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
 
                     // Daily Quests & 7-Day Royal Streak Card
                     GlassPanel(

@@ -35,6 +35,7 @@ import com.example.ads.RewardedAdManager
 import com.example.auth.onGoogleSignInClicked
 import com.example.auth.signOutRoyalAccount
 import com.example.data.LudoFirestoreRepository
+import com.example.data.RoyalTrophiesEvaluator
 import com.example.data.SoundEffectsManager
 import com.example.data.UserProfileRepository
 import com.example.game.PlayerColor
@@ -42,8 +43,10 @@ import com.example.game.ScreenDestination
 import com.example.ui.components.DailySpinModal
 import com.example.ui.components.GameSetupModal
 import com.example.ui.components.LeaderboardModal
+import com.example.ui.components.RoyalCupModal
 import com.example.ui.components.RoyalQuestsModal
 import com.example.ui.components.RoyalShopModal
+import com.example.ui.components.RoyalTrophiesModal
 import com.example.ui.components.SettingsProfileModal
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LudoGameScreen
@@ -108,6 +111,10 @@ private fun LudoRoyalRoot() {
     val overlay by appViewModel.overlay.collectAsStateWithLifecycle()
     val shopInventory by appViewModel.shopInventory.collectAsStateWithLifecycle()
     val questsState by appViewModel.questsState.collectAsStateWithLifecycle()
+    val royalProgress by appViewModel.royalProgress.collectAsStateWithLifecycle()
+    val evaluatedTrophies = remember(profile, royalProgress) {
+        RoyalTrophiesEvaluator.evaluate(profile, royalProgress)
+    }
     val levelUpEvent by appViewModel.levelUpEvent.collectAsStateWithLifecycle()
     val isAdLoading by RewardedAdManager.isLoadingAd.collectAsStateWithLifecycle()
 
@@ -160,12 +167,17 @@ private fun LudoRoyalRoot() {
                     authState = authState,
                     currentEpochDay = appViewModel.currentEpochDay(),
                     claimableQuestsCount = questsState.claimableCount,
+                    cupCurrentRound = royalProgress.cupCurrentRound,
+                    unlockedTrophiesCount = evaluatedTrophies.count { it.isUnlocked },
+                    totalTrophiesCount = evaluatedTrophies.size,
                     snackbarMessage = overlay.snackbarMessage,
                     isAdLoading = isAdLoading,
                     onClearSnackbar = { appViewModel.clearSnackbar() },
                     onSelectMode = { appViewModel.openSetup(it) },
                     onOpenDailySpin = { appViewModel.openDailySpin() },
                     onOpenQuests = { appViewModel.openQuests() },
+                    onOpenCup = { appViewModel.openCup() },
+                    onOpenTrophies = { appViewModel.openTrophies() },
                     onOpenSettings = { appViewModel.openSettings() },
                     onOpenLeaderboard = { appViewModel.openLeaderboard() },
                     onOpenShop = { appViewModel.openShop() },
@@ -184,14 +196,17 @@ private fun LudoRoyalRoot() {
                                 LudoViewModel(
                                     initialConfig = destination.config,
                                     soundManager = appViewModel.soundManager,
-                                    onMatchCompleted = { humanWon, winnerName, coinsWon, captures ->
+                                    onMatchCompleted = { humanWon, winnerName, coinsWon, captures, powerUpsUsed ->
                                         appViewModel.recordMatchFinished(
                                             mode = destination.config.mode,
                                             playerColor = primaryColor,
                                             humanWon = humanWon,
                                             winnerName = winnerName,
                                             coinsWon = coinsWon,
-                                            capturesMade = captures
+                                            capturesMade = captures,
+                                            isTeamMode = destination.config.isTeamMode,
+                                            cupRound = destination.config.cupRound,
+                                            powerUpsUsed = powerUpsUsed
                                         )
                                     }
                                 )
@@ -209,7 +224,10 @@ private fun LudoRoyalRoot() {
                             // Preload so the opt-in Victory Coin Boost button shows instantly
                             RewardedAdManager.preloadAd(context)
                         },
-                        onWatchAdBonusCoins = { showRewardedAdForCoins(500, "Victory Coin Boost") }
+                        onWatchAdBonusCoins = { showRewardedAdForCoins(500, "Victory Coin Boost") },
+                        onNextCupRound = if (destination.config.cupRound in 1..2) {
+                            { appViewModel.startCupRound() }
+                        } else null
                     )
                 }
             }
@@ -345,6 +363,23 @@ private fun LudoRoyalRoot() {
             onDismiss = { appViewModel.dismissQuests() },
             onClaimStreak = { appViewModel.claimDailyStreak() },
             onClaimQuest = { appViewModel.claimDailyQuest(it) }
+        )
+    }
+
+    if (overlay.showCup) {
+        RoyalCupModal(
+            progress = royalProgress,
+            onDismiss = { appViewModel.dismissCup() },
+            onPlayRound = { appViewModel.startCupRound() },
+            onResetCup = { appViewModel.resetCup() }
+        )
+    }
+
+    if (overlay.showTrophies) {
+        RoyalTrophiesModal(
+            profile = profile,
+            progress = royalProgress,
+            onDismiss = { appViewModel.dismissTrophies() }
         )
     }
 
